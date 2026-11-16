@@ -1,0 +1,122 @@
+"""Gymnasium environment for TurtleBot3 goal reaching. Backend chosen by config."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Mapping
+
+import gymnasium as gym
+import numpy as np
+
+from tb3_dreamer.config import load_config
+from tb3_dreamer.env.bridge import RobotBridge, make_bridge
+from tb3_dreamer.env.core import NavTask
+
+
+class TurtleBot3NavEnv(gym.Env):
+    """obs: Dict(lidar, goal, vel); action: Box(-1, 1, (2,)). See core.py for semantics."""
+
+    metadata = {"render_modes": ["rgb_array"], "render_fps": 10}
+
+    def __init__(
+        self,
+        config: str | Path | Mapping = "configs/env/mock.yaml",
+        backend: str | None = None,
+        overrides=None,
+        bridge: RobotBridge | None = None,
+        seed: int | None = None,
+        render_mode: str | None = None,
+    ):
+        self.cfg = load_config(config, overrides)
+        if backend is not None:
+            self.cfg["backend"] = backend
+        self.render_mode = render_mode
+        self.task = NavTask(self.cfg)
+        self.bridge = bridge if bridge is not None else make_bridge(self.cfg, seed=seed)
+
+        shapes = self.task.obs_shapes
+        self.observation_space = gym.spaces.Dict({
+            "lidar": gym.spaces.Box(0.0, 1.0, shapes["lidar"], np.float32),
+            "goal": gym.spaces.Box(-1.0, 1.0, shapes["goal"], np.float32),
+            "vel": gym.spaces.Box(-1.0, 1.0, shapes["vel"], np.float32),
+        })
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (2,), np.float32)
+
+        self._front_min = math.inf
+        self._stale = False
+        self._needs_reset = True
+        self.episode_count = 0
+        if seed is not None:
+            super().reset(seed=seed)
+
+    # ----- sampling -----------------------------------------------------
+    def _sample_start(self):
+        s = self.cfg["task"]["start"]
+        pose = list(s.get("pose", [0.0, 0.0, 0.0]))
+        box = s.get("box")
+        if box:
+            for _ in range(100):
+                x = self.np_random.uniform(box[0], box[1])
+                y = self.np_random.uniform(box[2], box[3])
+                if self.bridge.is_free(x, y):
+                    pose[0], pose[1] = x, y
+                    break
+        if s.get("random_yaw", False):
+            pose[2] = self.np_random.uniform(-math.pi, math.pi)
+        return pose
+
+    def _sample_goal(self, start):
+        g = self.cfg["task"]["goal"]
+        if g.get("fixed") is not None:
+            return list(g["fixed"])
+        box = g["box"]
+        min_dist = float(g.get("min_dist", 0.0))
+        best = None
+        for _ in range(200):
+            x = self.np_random.uniform(box[0], box[1])
+            y = self.np_random.uniform(box[2], box[3])
+            if not self.bridge.is_free(x, y):
+                continue
+            best = [x, y]
+            if math.hypot(x - start[0], y - start[1]) >= min_dist:
+                return best
+        return best if best is not None else [box[1], box[3]]
+
+    # ----- gym API ------------------------------------------------------
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        if seed is not None:
+            self.bridge.seed(seed)
+        options = options or {}
+        start = options.get("start") or self._sample_start()
+        goal = options.get("goal") or self._sample_goal(start)
+        raw = self.bridge.reset(start, goal)
+        obs, info = self.task.reset(raw, goal)
+        self._front_min = info["front_min"]
+        self._stale = bool(raw.stale)
+        self._needs_reset = False
+        self.episode_count += 1
+        return obs, info
+
+    def step(self, action):
+        if self._needs_reset:
+            raise RuntimeError("call reset() before step()")
+        v, w = self.task.action_to_cmd(action)
+        v, w, flagged = self.task.safety_filter(v, w, self._front_min, self._stale)
+        raw = self.bridge.step(v, w)
+        obs, reward, terminated, truncated, info = self.task.step(raw, (v, w))
+        info["safety_stop"] = flagged
+        info["cmd"] = (v, w)
+        self._front_min = info["front_min"]
+        self._stale = bool(raw.stale)
+        if terminated or truncated:
+            self.bridge.stop()
+            self._needs_reset = True
+        return obs, reward, terminated, truncated, info
+
+    def render(self):
+        return self.bridge.render(self.task.goal)
+
+    def close(self):
+        self.bridge.close()

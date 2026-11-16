@@ -1,0 +1,62 @@
+"""RemoteBridge against a fake robot server that wraps the mock. No ROS needed."""
+
+import socket
+import threading
+
+import numpy as np
+
+from tb3_dreamer.config import load_config
+from tb3_dreamer.env.gym_env import TurtleBot3NavEnv
+from tb3_dreamer.env.mock import MockBridge
+from tb3_dreamer.wire import recv_msg, send_msg
+
+
+class FakeServer(threading.Thread):
+    def __init__(self, cfg):
+        super().__init__(daemon=True)
+        self.bridge = MockBridge(cfg, seed=0)
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        self.requests = []
+
+    def run(self):
+        conn, _ = self.sock.accept()
+        while True:
+            msg = recv_msg(conn)
+            if msg is None:
+                break
+            self.requests.append(msg["cmd"])
+            if msg["cmd"] == "info":
+                send_msg(conn, {"ok": True, "info": {"mode": "fake"}})
+            elif msg["cmd"] == "reset":
+                send_msg(conn, {"ok": True, "obs": self.bridge.reset(msg["start"], msg["goal"]).to_dict()})
+            elif msg["cmd"] == "step":
+                send_msg(conn, {"ok": True, "obs": self.bridge.step(msg["v"], msg["w"]).to_dict()})
+            elif msg["cmd"] == "stop":
+                self.bridge.stop()
+                send_msg(conn, {"ok": True})
+            else:
+                send_msg(conn, {"ok": False, "error": "unknown"})
+        conn.close()
+
+
+def test_remote_bridge_matches_mock():
+    cfg = load_config("configs/env/mock.yaml", {"mock.lidar_noise": 0.0})
+    server = FakeServer(cfg)
+    server.start()
+    remote_cfg = load_config("configs/env/gazebo.yaml", {"remote.port": server.port, "remote.host": "127.0.0.1"})
+    env = TurtleBot3NavEnv(remote_cfg, seed=0)
+    obs, info = env.reset(options={"start": [0.0, 0.0, 0.0], "goal": [1.0, 0.0]})
+    assert np.isclose(info["dist"], 1.0)
+    total = 0.0
+    for _ in range(60):
+        obs, r, term, trunc, info = env.step(np.array([1.0, 0.0], np.float32))
+        total += r
+        if term:
+            break
+    assert info["success"], info
+    env.close()
+    assert server.requests[0] == "info"
+    assert "stop" in server.requests

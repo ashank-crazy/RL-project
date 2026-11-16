@@ -1,0 +1,40 @@
+# Robot server on the real TurtleBot3. Run inside a ROS 2 shell on the RPi or the lab PC:
+#   python3 -m tb3_dreamer.robot_server --config configs/robot_server/real.yaml
+# Test this file against Gazebo first (`mode: real` works there too) to debug auto-reset.
+mode: real
+host: 0.0.0.0
+port: 5555
+use_sim_time: false
+control_dt: 0.1
+cmd_publish_hz: 20
+cmd_timeout: 0.5
+cmd_vel_stamped: false
+stale_s: 0.5
+wait_for_data_s: 30.0
+
+topics:
+  scan: /scan
+  odom: /odom
+  cmd_vel: /cmd_vel
+  pose: null             # e.g. /amcl_pose once a map of the arena exists
+  pose_type: PoseWithCovarianceStamped
+
+limits:
+  v_max: 0.20
+  w_max: 1.5
+  stop_dist: 0.15
+  front_cone_deg: 70
+
+real:
+  auto_reset:
+    mode: auto           # auto | manual | none
+    v_cruise: 0.12
+    w_turn: 0.8
+    k_heading: 1.5
+    pos_tol: 0.10        # m
+    yaw_tol: 0.15        # rad
+    timeout_s: 45.0
+    backup_dist: 0.30    # back up first if something is closer than this in front
+    backup_s: 1.5
+    backup_v: 0.08
+    avoid_dist: 0.35     # turn away from obstacles closer than this while driving back

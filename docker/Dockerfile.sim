@@ -1,0 +1,45 @@
+# ROS 2 Humble + Gazebo Classic + TurtleBot3 sim + the RL venv (Python 3.11, JAX CUDA 12).
+# Build from the repo root:
+#   docker build -f docker/Dockerfile.sim -t tb3-dreamer-sim .
+# Run with GPU:
+#   docker run --rm -it --gpus all -v $PWD/runs:/work/runs tb3-dreamer-sim
+# Inside: see README "Gazebo (Docker)" for the three commands (sim, robot server, trainer).
+FROM osrf/ros:humble-desktop-full
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TURTLEBOT3_MODEL=waffle_pi \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-humble-turtlebot3 \
+      ros-humble-turtlebot3-msgs \
+      ros-humble-turtlebot3-gazebo \
+      ros-humble-gazebo-ros-pkgs \
+      python3-colcon-common-extensions \
+      software-properties-common curl git tmux xvfb \
+    && add-apt-repository -y ppa:deadsnakes/ppa \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      python3.11 python3.11-venv python3.11-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /work
+COPY pyproject.toml requirements-dreamer-gpu.txt ./
+COPY tb3_dreamer ./tb3_dreamer
+COPY third_party ./third_party
+RUN python3.11 -m venv /opt/venv \
+    && /opt/venv/bin/pip install -U pip \
+    && /opt/venv/bin/pip install -e ".[sb3,dev]" \
+    && /opt/venv/bin/pip install -r requirements-dreamer-gpu.txt
+
+COPY ros2_ws ./ros2_ws
+RUN bash -lc "source /opt/ros/humble/setup.bash && cd ros2_ws && colcon build --symlink-install"
+
+COPY configs ./configs
+COPY scripts ./scripts
+COPY tests ./tests
+COPY CLAUDE.md README.md ./
+
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["bash"]

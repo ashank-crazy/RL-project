@@ -1,0 +1,45 @@
+# TurtleBot3 goal-reaching navigation: real robot via the robot server (configs/robot_server/real.yaml).
+# Conservative speeds and a smaller goal box than the simulator. Tune after the first lab session.
+backend: remote
+
+remote:
+  host: 192.168.3.215    # machine running the robot server (robot RPi, or the lab PC)
+  port: 5555
+  timeout_s: 90.0        # auto-reset drives the robot back, allow for it
+
+control:
+  dt: 0.1
+  v_min: 0.0
+  v_max: 0.15
+  w_max: 1.0
+
+obs:
+  lidar_bins: 36
+  lidar_max_range: 3.5
+  lidar_min_range: 0.12
+  goal_dist_norm: 4.0
+
+task:
+  goal_radius: 0.30
+  collision_dist: 0.20
+  max_steps: 300
+  start:
+    pose: [0.0, 0.0, 0.0]  # the odom origin: where the robot is powered on
+    box: null              # real robot always resets to `pose`
+    random_yaw: false
+  goal:
+    fixed: null
+    box: [-1.2, 1.2, -1.2, 1.2]
+    min_dist: 0.8
+  reward:
+    progress: 5.0
+    dist: 0.0
+    step: -0.01
+    goal: 10.0
+    collision: -10.0
+    heading: 0.0
+
+safety:
+  stop_dist: 0.20
+  front_cone_deg: 70
+  stale_s: 0.5

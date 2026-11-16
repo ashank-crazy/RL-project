@@ -1,0 +1,39 @@
+# docker compose -f docker/compose.yml up --build
+# Three services sharing one container network: Gazebo (headless), the robot server, the Dreamer trainer.
+# Override the trainer command with e.g. `command: python scripts/train_sac.py --env configs/env/gazebo.yaml`.
+services:
+  sim:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sim
+    image: tb3-dreamer-sim
+    command: bash -lc "xvfb-run -a ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:=arena_fast.world"
+    environment:
+      - ROS_DOMAIN_ID=7
+    network_mode: host
+    ipc: host
+
+  robot_server:
+    image: tb3-dreamer-sim
+    depends_on: [sim]
+    command: bash -lc "sleep 10 && python3 -m tb3_dreamer.robot_server --config configs/robot_server/gazebo.yaml"
+    environment:
+      - ROS_DOMAIN_ID=7
+    network_mode: host
+    ipc: host
+
+  trainer:
+    image: tb3-dreamer-sim
+    depends_on: [robot_server]
+    command: bash -lc "sleep 20 && python scripts/train_dreamer.py --configs tb3 tb3_gazebo --logdir runs/{timestamp}_dreamer_gazebo"
+    volumes:
+      - ../runs:/work/runs
+    network_mode: host
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

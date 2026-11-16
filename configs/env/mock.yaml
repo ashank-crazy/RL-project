@@ -1,0 +1,49 @@
+# TurtleBot3 goal-reaching navigation: 2D mock backend (no ROS, runs anywhere).
+# The same `control`, `obs`, `task` and `safety` blocks are shared by gazebo.yaml and real.yaml.
+backend: mock
+
+control:
+  dt: 0.1            # seconds per control step (10 Hz)
+  v_min: 0.0         # m/s   forward-only
+  v_max: 0.20        # m/s   Waffle Pi hardware max is 0.26
+  w_max: 1.5         # rad/s Waffle Pi hardware max is 1.82
+
+obs:
+  lidar_bins: 36     # 360 beams min-pooled into 36 sectors of 10 deg; bin 18 faces forward
+  lidar_max_range: 3.5
+  lidar_min_range: 0.12
+  goal_dist_norm: 4.0
+
+task:
+  goal_radius: 0.25
+  collision_dist: 0.18
+  max_steps: 300
+  start:
+    pose: [0.0, 0.0, 0.0]        # x, y, yaw used when `box` is null
+    box: [-1.0, 1.0, -1.0, 1.0]  # xmin, xmax, ymin, ymax; null = always `pose`
+    random_yaw: true
+  goal:
+    fixed: null                  # [x, y] to always use the same goal
+    box: [-1.5, 1.5, -1.5, 1.5]
+    min_dist: 0.8                # from the start position
+  reward:
+    progress: 5.0    # * (previous distance - distance)
+    dist: 0.0        # * (-distance); set > 0 for DayDreamer's dense negative-distance reward
+    step: -0.01
+    goal: 10.0
+    collision: -10.0
+    heading: 0.0     # * cos(heading error)
+
+safety:
+  stop_dist: 0.15        # zero the linear velocity if any beam in the front cone is closer
+  front_cone_deg: 60
+  stale_s: 0.5           # stop if the backend reports sensor data older than this
+
+mock:
+  arena: [4.0, 4.0]      # interior width (x) and height (y), centred at the origin
+  obstacles: []          # [cx, cy, w, h] axis-aligned boxes, e.g. [[0.8, 0.8, 0.4, 0.4]]
+  robot_radius: 0.17
+  n_beams: 360
+  lidar_noise: 0.01      # std of Gaussian noise in metres
+  vel_lag: 0.2           # first-order lag (s) toward the commanded velocity; 0 = instant
+  substeps: 4

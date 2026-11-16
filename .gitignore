@@ -1,0 +1,30 @@
+# secrets
+.env.robot
+*.secret
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# experiment outputs
+runs/
+logdir/
+*.ckpt
+*.zip
+*.mp4
+*.gif
+
+# ros 2 workspace build products
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# editors / os
+.vscode/
+.idea/
+.DS_Store

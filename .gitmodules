@@ -1,0 +1,6 @@
+[submodule "third_party/dreamerv3"]
+	path = third_party/dreamerv3
+	url = https://github.com/danijar/dreamerv3.git
+[submodule "third_party/daydreamer"]
+	path = third_party/daydreamer
+	url = https://github.com/danijar/daydreamer.git

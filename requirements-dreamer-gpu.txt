@@ -1,0 +1,19 @@
+# DreamerV3 dependencies for an NVIDIA GPU machine (CUDA 12 driver).
+# Subset of third_party/dreamerv3/requirements.txt without the Atari/DMLab extras.
+jax[cuda12]==0.4.33
+nvidia-cuda-nvcc-cu12<=12.2
+elements>=3.19.1
+ninjax>=3.5.1
+portal>=3.5.0
+granular>=0.20.3
+scope>=0.4.4
+optax
+chex
+einops
+jaxtyping
+numpy<2
+cloudpickle
+ruamel.yaml
+tqdm
+colored_traceback
+psutil

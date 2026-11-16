@@ -1,0 +1,33 @@
+# Robot server in Gazebo mode. Run inside a ROS 2 shell:
+#   python3 -m tb3_dreamer.robot_server --config configs/robot_server/gazebo.yaml
+mode: gazebo
+host: 0.0.0.0
+port: 5555
+use_sim_time: true
+control_dt: 0.1
+cmd_publish_hz: 20       # the server re-publishes the last command at this rate
+cmd_timeout: 0.5         # and publishes zero if the client goes quiet for this long
+cmd_vel_stamped: false   # true if the robot expects geometry_msgs/TwistStamped (newer distros)
+stale_s: 0.5
+wait_for_data_s: 30.0
+
+topics:
+  scan: /scan
+  odom: /odom
+  cmd_vel: /cmd_vel
+  pose: null             # optional external pose topic; null = use /odom
+  pose_type: PoseWithCovarianceStamped   # PoseStamped | PoseWithCovarianceStamped | Odometry
+
+limits:                  # hard clamp, independent of the client's config
+  v_max: 0.26
+  w_max: 1.82
+  stop_dist: 0.13
+  front_cone_deg: 60
+
+gazebo:
+  robot_name: waffle_pi          # entity name used by spawn_turtlebot3.launch.py ($TURTLEBOT3_MODEL)
+  goal_name: goal_marker
+  set_state_service: /gazebo/set_entity_state
+  reset_world_service: /reset_world
+  settle_s: 0.3                  # wait after a teleport before reading sensors
+  service_timeout_s: 5.0

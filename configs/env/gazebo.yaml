@@ -1,0 +1,44 @@
+# TurtleBot3 goal-reaching navigation: Gazebo via the robot server (configs/robot_server/gazebo.yaml).
+backend: remote
+
+remote:
+  host: 127.0.0.1
+  port: 5555
+  timeout_s: 30.0        # per request; resets can take a few seconds
+
+control:
+  dt: 0.1
+  v_min: 0.0
+  v_max: 0.20
+  w_max: 1.5
+
+obs:
+  lidar_bins: 36
+  lidar_max_range: 3.5
+  lidar_min_range: 0.12
+  goal_dist_norm: 4.0
+
+task:
+  goal_radius: 0.25
+  collision_dist: 0.18
+  max_steps: 300
+  start:
+    pose: [0.0, 0.0, 0.0]
+    box: [-1.0, 1.0, -1.0, 1.0]
+    random_yaw: true
+  goal:
+    fixed: null
+    box: [-1.5, 1.5, -1.5, 1.5]
+    min_dist: 0.8
+  reward:
+    progress: 5.0
+    dist: 0.0
+    step: -0.01
+    goal: 10.0
+    collision: -10.0
+    heading: 0.0
+
+safety:
+  stop_dist: 0.15
+  front_cone_deg: 60
+  stale_s: 0.5

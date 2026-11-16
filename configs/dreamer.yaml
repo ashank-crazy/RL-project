@@ -1,0 +1,45 @@
+# Named config blocks layered on top of third_party/dreamerv3/dreamerv3/configs.yaml.
+#   python scripts/train_dreamer.py --configs tb3 tb3_mock --logdir runs/{timestamp}_dreamer_mock
+#   python scripts/train_dreamer.py --configs tb3 tb3_gazebo --logdir runs/{timestamp}_dreamer_gazebo
+# Add `debug` after them for a tiny network and fast logging while testing the plumbing.
+# Any key can also be overridden on the command line, e.g. --run.train_ratio 256.
+
+tb3:
+  task: tb3_mock
+  env.tb3.config: configs/env/mock.yaml
+  run.envs: 1
+  run.eval_envs: 0
+  run.train_ratio: 512     # gradient steps per env step scales with this; raise it on the real robot
+  run.steps: 3e5
+  run.log_every: 60
+  run.report_every: 300
+  run.save_every: 600
+  run.episode_timeout: 900
+  batch_size: 16
+  batch_length: 64
+  replay.size: 1e6
+  # ~12M-parameter model: plenty for lidar + goal vectors, trains fast on a 3090
+  .*\.rssm: {deter: 2048, hidden: 256, classes: 16}
+  .*\.depth: 16
+  .*\.units: 256
+
+tb3_mock:
+  task: tb3_mock
+  env.tb3.config: configs/env/mock.yaml
+
+tb3_gazebo:
+  task: tb3_gazebo
+  env.tb3.config: configs/env/gazebo.yaml
+  script: parallel         # actor, learner, replay and env in separate processes
+  run.actor_batch: 1
+
+tb3_real:
+  task: tb3_real
+  env.tb3.config: configs/env/real.yaml
+  script: parallel
+  run.actor_batch: 1
+  run.train_ratio: 1024    # real steps are expensive, squeeze more learning out of each
+
+cpu:
+  jax.platform: cpu
+  jax.compute_dtype: float32
