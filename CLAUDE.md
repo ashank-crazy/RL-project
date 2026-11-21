@@ -60,7 +60,7 @@ Two processes joined by a small TCP protocol (`tb3_dreamer/wire.py`), so the ROS
 - Robot: TurtleBot3 Waffle Pi, unit "TW01", RPi4 4 GB. Login details live in `.env.robot` (gitignored). NEVER commit them.
 - GPUs: an A100 and an RTX 3090, remote access only. Ashank clones this repo there and runs; nobody develops on the GPU box directly.
 - Dev machine: Apple M2 Mac (no ROS). Only the mock backend and CPU tests run here.
-- ROS 2 distro: TODO confirm on the robot (`echo $ROS_DISTRO`). Code targets Humble; Jazzy differences are limited to Gazebo (new Gazebo instead of Classic).
+- ROS 2 distro: Humble on Ubuntu Server 22.04 (64-bit). TW01's SD card was reflashed on 2026-11-21 (the previous login was unknown) and is set up with `scripts/robot/setup_sbc_humble.sh`; steps in `docs/robot.md`. ROS stays on the robot (`ROS_LOCALHOST_ONLY=1`, `ROS_DOMAIN_ID=43`) so other groups' TurtleBots on the lab Wi-Fi cannot cross-talk.
 - Localization on the real robot: TODO. Default is odometry; `topics.pose` in `configs/robot_server/real.yaml` can point at `/amcl_pose` or any external tracker.
 
 ## Conventions
