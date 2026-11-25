@@ -20,11 +20,11 @@ topics:
   pose: null             # optional external pose topic; null = use /odom
   pose_type: PoseWithCovarianceStamped   # PoseStamped | PoseWithCovarianceStamped | Odometry
 
-limits:                  # hard clamp, independent of the client's config
-  v_max: 0.26
-  w_max: 1.82
-  stop_dist: 0.13
-  front_cone_deg: 60
+limits:                  # hard clamp, independent of the client's config; = configs/robot_server/real.yaml
+  v_max: 0.10
+  w_max: 0.5
+  stop_dist: 0.30
+  front_cone_deg: 70
 
 gazebo:
   robot_name: waffle_pi          # entity name used by spawn_turtlebot3.launch.py ($TURTLEBOT3_MODEL)

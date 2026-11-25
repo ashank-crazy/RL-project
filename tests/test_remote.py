@@ -46,10 +46,12 @@ def test_remote_bridge_matches_mock():
     cfg = load_config("configs/env/mock.yaml", {"mock.lidar_noise": 0.0})
     server = FakeServer(cfg)
     server.start()
-    remote_cfg = load_config("configs/env/gazebo.yaml", {"remote.port": server.port, "remote.host": "127.0.0.1"})
+    remote_cfg = load_config("configs/env/gazebo.yaml", {"remote.port": server.port, "remote.host": "127.0.0.1",
+                                                         "obs.lidar_dropout": 0.0})
     env = TurtleBot3NavEnv(remote_cfg, seed=0)
-    obs, info = env.reset(options={"start": [0.0, 0.0, 0.0], "goal": [1.0, 0.0]})
-    assert np.isclose(info["dist"], 1.0)
+    # within the small-area task's bounds (+-0.7 m) and reachable at v_max 0.10 m/s in 60 steps
+    obs, info = env.reset(options={"start": [0.0, 0.0, 0.0], "goal": [0.5, 0.0]})
+    assert np.isclose(info["dist"], 0.5)
     total = 0.0
     for _ in range(60):
         obs, r, term, trunc, info = env.step(np.array([1.0, 0.0], np.float32))

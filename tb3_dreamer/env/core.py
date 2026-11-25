@@ -67,11 +67,16 @@ class RawObs:
 class LidarProcessor:
     """Cleans a scan and min-pools it into n_bins angular sectors, bin n_bins//2 facing forward."""
 
-    def __init__(self, n_bins: int, max_range: float, min_range: float, front_cone_deg: float):
+    def __init__(self, n_bins: int, max_range: float, min_range: float, front_cone_deg: float,
+                 dropout: float = 0.0):
         self.n_bins = int(n_bins)
         self.max_range = float(max_range)
         self.min_range = float(min_range)
         self.front_half_angle = math.radians(front_cone_deg) / 2
+        # Fraction of beams randomly turned into "no return", so the simulator looks more like the lab's LDS-02,
+        # where about 25-30% of readings are NaN. 0 = off. gym_env points `rng` at the env's seeded generator.
+        self.dropout = float(dropout)
+        self.rng = np.random.default_rng()
         self._cache_key = None
         self._bin_index = None
         self._front_mask = None
@@ -93,6 +98,9 @@ class LidarProcessor:
     def __call__(self, raw: RawObs):
         """Return (bins in [0, 1], min range in metres, min range in the front cone in metres)."""
         r = np.asarray(raw.ranges, dtype=np.float32)
+        if self.dropout > 0.0:
+            r = r.copy()
+            r[self.rng.random(len(r)) < self.dropout] = np.nan
         valid = np.isfinite(r) & (r >= self.min_range)
         r = np.where(valid, r, self.max_range)
         r = np.minimum(r, self.max_range)
@@ -128,7 +136,8 @@ class NavTask:
         o = cfg["obs"]
         s = cfg.get("safety", {})
         self.lidar = LidarProcessor(
-            o["lidar_bins"], o["lidar_max_range"], o["lidar_min_range"], s.get("front_cone_deg", 60))
+            o["lidar_bins"], o["lidar_max_range"], o["lidar_min_range"], s.get("front_cone_deg", 60),
+            dropout=o.get("lidar_dropout", 0.0))
         self.goal_dist_norm = float(o["goal_dist_norm"])
         t = cfg["task"]
         self.goal_radius = float(t["goal_radius"])

@@ -88,6 +88,7 @@ class TurtleBot3NavEnv(gym.Env):
         super().reset(seed=seed)
         if seed is not None:
             self.bridge.seed(seed)
+        self.task.lidar.rng = self.np_random   # lidar dropout follows the env's seed
         options = options or {}
         start = options.get("start") or self._sample_start()
         goal = options.get("goal") or self._sample_goal(start)

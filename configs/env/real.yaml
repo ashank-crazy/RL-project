@@ -27,7 +27,7 @@ task:
   bounds: [-0.7, 0.7, -0.7, 0.7]   # m around the start; leaving it ends the episode (no arena walls yet).
                                    # Widen with goal.box once the 4 m arena is set up.
   start:
-    pose: [0.0, 0.0, 0.0]  # the odom origin: where the robot is powered on
+    pose: [0.0, 0.0, 0.0]  # where the robot was when the robot server started (pose_origin: session_start)
     box: null              # real robot always resets to `pose`
     random_yaw: false
   goal:

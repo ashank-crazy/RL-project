@@ -50,6 +50,21 @@ def test_lidar_binning_lds02_scan():
     assert np.all(bins <= 1.0)
 
 
+def test_lidar_dropout():
+    ranges = np.full(360, 1.0, np.float32)
+    off = LidarProcessor(n_bins=36, max_range=3.5, min_range=0.12, front_cone_deg=60)
+    bins, min_r, _ = off(make_raw(ranges))
+    assert np.allclose(bins, 1.0 / 3.5) and np.isclose(min_r, 1.0)
+    full = LidarProcessor(n_bins=36, max_range=3.5, min_range=0.12, front_cone_deg=60, dropout=1.0)
+    bins, min_r, _ = full(make_raw(ranges))
+    assert np.allclose(bins, 1.0) and np.isclose(min_r, 3.5)         # every beam dropped: nothing seen
+    assert np.all(ranges == 1.0)                                       # the input scan is not modified
+    part = LidarProcessor(n_bins=360, max_range=3.5, min_range=0.12, front_cone_deg=60, dropout=0.3)
+    part.rng = np.random.default_rng(0)
+    bins, _, _ = part(make_raw(ranges))
+    assert 0.2 < np.mean(bins == 1.0) < 0.4                            # about 30% of 1-beam bins lost
+
+
 def test_goal_features():
     dist, heading, f = goal_features([0.0, 0.0, 0.0], [1.0, 1.0], 4.0)
     assert np.isclose(dist, math.sqrt(2))

@@ -1,35 +1,40 @@
 # TurtleBot3 goal-reaching navigation: Gazebo via the robot server (configs/robot_server/gazebo.yaml).
+# Matches configs/env/real.yaml (the small-area task on the lab robot) so that a policy pre-trained here can be
+# fine-tuned on the robot. Deliberate differences: a random start heading (more varied experience) and lidar
+# dropout (the LDS-02 returns ~25-30% NaN; the simulated lidar never does).
 backend: remote
 
 remote:
   host: 127.0.0.1
-  port: 5555
+  port: 5555             # scripts/sim/podman_sim.sh serves on 5556: set TB3_REMOTE_PORT=5556
   timeout_s: 30.0        # per request; resets can take a few seconds
 
 control:
   dt: 0.1
   v_min: 0.0
-  v_max: 0.20
-  w_max: 1.5
+  v_max: 0.10            # = real
+  w_max: 0.5             # = real
 
 obs:
   lidar_bins: 36
   lidar_max_range: 3.5
   lidar_min_range: 0.12
   goal_dist_norm: 4.0
+  lidar_dropout: 0.3     # sim only: fraction of beams turned into "no return", like the LDS-02
 
 task:
-  goal_radius: 0.25
-  collision_dist: 0.18
+  goal_radius: 0.20      # = real
+  collision_dist: 0.35   # = real
   max_steps: 300
+  bounds: [-0.7, 0.7, -0.7, 0.7]   # = real
   start:
-    pose: [0.0, 0.0, 0.0]
-    box: [-1.0, 1.0, -1.0, 1.0]
-    random_yaw: true
+    pose: [0.0, 0.0, 0.0]          # = real: every episode starts at the same spot
+    box: null
+    random_yaw: true               # differs from real (always heading 0 in the session frame)
   goal:
     fixed: null
-    box: [-1.5, 1.5, -1.5, 1.5]
-    min_dist: 0.8
+    box: [-0.5, 0.5, -0.5, 0.5]    # = real
+    min_dist: 0.45                 # = real
   reward:
     progress: 5.0
     dist: 0.0
@@ -39,6 +44,6 @@ task:
     heading: 0.0
 
 safety:
-  stop_dist: 0.15
-  front_cone_deg: 60
+  stop_dist: 0.32        # = real
+  front_cone_deg: 70     # = real
   stale_s: 0.5
