@@ -60,3 +60,16 @@ def test_remote_bridge_matches_mock():
     env.close()
     assert server.requests[0] == "info"
     assert "stop" in server.requests
+
+
+def test_remote_host_env_override(monkeypatch):
+    cfg = load_config("configs/env/mock.yaml", {"mock.lidar_noise": 0.0})
+    server = FakeServer(cfg)
+    server.start()
+    monkeypatch.setenv("TB3_REMOTE_HOST", "127.0.0.1")
+    monkeypatch.setenv("TB3_REMOTE_PORT", str(server.port))
+    # the config points somewhere unreachable; the environment variables win
+    remote_cfg = load_config("configs/env/real.yaml", {"remote.host": "203.0.113.1", "remote.connect_retries": 1})
+    env = TurtleBot3NavEnv(remote_cfg, seed=0)
+    env.close()
+    assert server.requests[0] == "info"

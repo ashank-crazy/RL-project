@@ -75,6 +75,8 @@ class LidarProcessor:
         self._cache_key = None
         self._bin_index = None
         self._front_mask = None
+        self._angles = None
+        self.last_min_deg = float("nan")   # direction of the nearest valid return in the last scan (0 = front, + = left)
 
     def _index(self, n: int, angle_min: float, angle_inc: float):
         key = (n, round(angle_min, 6), round(angle_inc, 8))
@@ -84,6 +86,7 @@ class LidarProcessor:
             # bin k covers [-pi + k*sector - sector/2, -pi + k*sector + sector/2); angle 0 -> bin n_bins//2
             self._bin_index = (np.floor((angles + math.pi + sector / 2) / sector).astype(int)) % self.n_bins
             self._front_mask = np.abs(angles) <= self.front_half_angle
+            self._angles = angles
             self._cache_key = key
         return self._bin_index, self._front_mask
 
@@ -97,7 +100,9 @@ class LidarProcessor:
         bins = np.full(self.n_bins, self.max_range, dtype=np.float32)
         np.minimum.at(bins, idx, r)
         front_min = float(r[front].min()) if front.any() else self.max_range
-        return bins / self.max_range, float(r.min()), front_min
+        i_min = int(np.argmin(r))
+        self.last_min_deg = math.degrees(float(self._angles[i_min])) if r[i_min] < self.max_range else float("nan")
+        return bins / self.max_range, float(r[i_min]), front_min
 
 
 def goal_features(pose, goal, dist_norm: float):
@@ -177,6 +182,7 @@ class NavTask:
             "dist": dist,
             "heading": heading,
             "min_range": min_range,
+            "min_range_deg": self.lidar.last_min_deg,   # where the nearest return is: explains collisions
             "front_min": front_min,
             "pose": np.asarray(raw.pose, dtype=np.float64).copy(),
             "goal": self.goal.copy(),

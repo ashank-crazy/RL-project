@@ -46,6 +46,7 @@ def test_lidar_binning_lds02_scan():
     assert np.isclose(bins[18], 0.4 / 3.5)   # both near-forward beams land in the forward bin
     assert np.isclose(front_min, 0.4)
     assert np.isclose(min_r, 0.4)
+    assert abs(proc.last_min_deg - math.degrees(angle_min + (n - 1) * angle_inc - 2 * math.pi)) < 1e-3
     assert np.all(bins <= 1.0)
 
 
