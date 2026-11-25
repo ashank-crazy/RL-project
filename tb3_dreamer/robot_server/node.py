@@ -53,6 +53,9 @@ class RobotNode(Node):
 
         self._stamped = bool(cfg.get("cmd_vel_stamped", False))
         self._cmd_pub = self.create_publisher(TwistStamped if self._stamped else Twist, topics["cmd_vel"], 10)
+        lim = cfg.get("limits", {})
+        self._v_cap = float(lim.get("v_max", 0.26))
+        self._w_cap = float(lim.get("w_max", 1.82))
         self._cmd = (0.0, 0.0)
         self._cmd_wall_time = 0.0
         self._cmd_timeout = float(cfg.get("cmd_timeout", 0.5))
@@ -102,8 +105,11 @@ class RobotNode(Node):
 
     # ----- commands -----------------------------------------------------
     def command(self, v, w):
+        # Hard cap for every command, including auto-reset, which does not go through the server's clamp.
+        v = max(-self._v_cap, min(self._v_cap, float(v)))
+        w = max(-self._w_cap, min(self._w_cap, float(w)))
         with self._lock:
-            self._cmd = (float(v), float(w))
+            self._cmd = (v, w)
             self._cmd_wall_time = time.monotonic()
         self._publish_cmd()
 

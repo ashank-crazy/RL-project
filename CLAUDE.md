@@ -39,7 +39,7 @@ Two processes joined by a small TCP protocol (`tb3_dreamer/wire.py`), so the ROS
 
 ## What we build
 1. Gym-style env for TurtleBot3, one interface for mock / Gazebo / real:
-   - obs: `lidar` (360 beams min-pooled into N bins, normalised), `goal` (distance, cos/sin of heading error), `vel` (last command)
+   - obs: `lidar` (all beams min-pooled into N bins, normalised; 360 beams in Gazebo; on the lab robot's LDS-02 the count varies per scan, about 220–244), `goal` (distance, cos/sin of heading error), `vel` (last command)
    - action: continuous (2,) in [-1, 1] → linear velocity in [v_min, v_max], angular velocity in [-w_max, w_max]
    - reward: progress toward goal (shaped), optional negative distance, step penalty, goal bonus, collision penalty
    - episode end: goal reached, collision, or step limit
@@ -57,10 +57,10 @@ Two processes joined by a small TCP protocol (`tb3_dreamer/wire.py`), so the ROS
 - Stretch: pre-train in Gazebo then fine-tune on the real robot (the paper's stated future work); camera-only obs; port to JetRacer.
 
 ## Hardware and access
-- Robot: TurtleBot3 Waffle Pi, unit "TW01", RPi4 4 GB. Login details live in `.env.robot` (gitignored). NEVER commit them.
+- Robot: TurtleBot3 Waffle Pi `wafflepi-anushk-03`, RPi4 4 GB, LDS-02 lidar. It is **shared** with another group, whose EventMonitor services run its drivers. NEVER change anything of theirs (services, Docker, `/etc`, `/opt`, `~/.bashrc`, `~/turtlebot3_ws`, OpenCR firmware). Our code lives in `~/DayDreamer/RL-project`, and sessions run through `scripts/robot/pi_session.sh`. Details are in `docs/robot.md`. Login details live in `.env.robot` (gitignored). NEVER commit them.
 - GPUs: an A100 and an RTX 3090, remote access only. Ashank clones this repo there and runs; nobody develops on the GPU box directly.
-- Dev machine: Apple M2 Mac (no ROS). Only the mock backend and CPU tests run here.
-- ROS 2 distro: Humble on Ubuntu Server 22.04 (64-bit). TW01's SD card was reflashed on 2026-11-21 (the previous login was unknown) and is set up with `scripts/robot/setup_sbc_humble.sh`; steps in `docs/robot.md`. ROS stays on the robot (`ROS_LOCALHOST_ONLY=1`, `ROS_DOMAIN_ID=43`) so other groups' TurtleBots on the lab Wi-Fi cannot cross-talk.
+- Dev machines: an Apple M2 Mac and a Windows 11 laptop (neither has ROS). Only the mock backend and CPU tests run on them.
+- ROS 2 distro: Humble on Ubuntu Server 22.04 (64-bit). On the shared robot, ROS stays on the Pi (`ROS_DOMAIN_ID=30`, `ROS_LOCALHOST_ONLY=1`, CycloneDDS, all set by their services). So the robot server runs on the Pi, and the trainer reaches it over TCP. `scripts/robot/setup_sbc_humble.sh` is only for an SD card of our own (fallback, see `docs/robot.md`).
 - Localization on the real robot: TODO. Default is odometry; `topics.pose` in `configs/robot_server/real.yaml` can point at `/amcl_pose` or any external tracker.
 
 ## Conventions
