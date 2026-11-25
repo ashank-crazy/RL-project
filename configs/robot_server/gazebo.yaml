@@ -3,7 +3,9 @@
 mode: gazebo
 host: 0.0.0.0
 port: 5555
-use_sim_time: true
+use_sim_time: false      # wall clock, with Gazebo at real time (arena.world). With sim time, each 0.1 s step took
+                         # 0.5-2 s: the node clock follows /clock (10 Hz) in bursts. The sim does not wait for the
+                         # client either, so faster-than-real-time worlds give longer steps than the real robot.
 control_dt: 0.1
 cmd_publish_hz: 20       # the server re-publishes the last command at this rate
 cmd_timeout: 0.5         # and publishes zero if the client goes quiet for this long

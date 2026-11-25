@@ -6,7 +6,7 @@ import threading
 import time
 
 import rclpy
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 
 from tb3_dreamer.config import load_config
@@ -43,7 +43,10 @@ def main(argv=None):
     # zero-velocity publish on the way out fails ("publisher's context is invalid").
     rclpy.init(args=ros_args, signal_handler_options=SignalHandlerOptions.NO)
     node = RobotNode(cfg)
-    executor = MultiThreadedExecutor(num_threads=2)
+    # One executor thread is enough for short callbacks. With MultiThreadedExecutor(2), the control loop's
+    # 0.1 s sleep took a median 227 ms and up to 1.3 s under Gazebo's message rates (GIL starvation);
+    # single-threaded gives 101 ms.
+    executor = SingleThreadedExecutor()
     executor.add_node(node)
     spin_thread = threading.Thread(target=executor.spin, daemon=True)
     spin_thread.start()
