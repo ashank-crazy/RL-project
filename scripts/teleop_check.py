@@ -28,7 +28,11 @@ def main():
     p.add_argument("--w", type=float, default=0.6)
     p.add_argument("--seconds", type=float, default=3.0)
     p.add_argument("--no-reset", action="store_true", help="skip reset (e.g. real robot, manual placement)")
+    p.add_argument("--no-motion", action="store_true",
+                   help="link check only: send zero velocity, print what comes back, never drive")
     a = p.parse_args()
+    if a.no_motion:
+        a.no_reset = True
 
     bridge = RemoteBridge({"remote": {"host": a.host, "port": a.port, "timeout_s": 60}})
     print("server info:", bridge.info)
@@ -43,6 +47,20 @@ def main():
           f"front beam {raw.ranges[0]:.2f} m")
     p0 = raw.pose.copy()
     print("pose:", np.round(p0, 3))
+
+    if a.no_motion:
+        n_steps = 20
+        t0 = time.monotonic()
+        stale = 0
+        for _ in range(n_steps):
+            raw = bridge.step(0.0, 0.0)
+            stale += int(raw.stale)
+        per_step = (time.monotonic() - t0) / n_steps
+        print(f"{n_steps} zero-velocity steps: {per_step * 1000:.0f} ms per step (control_dt {dt * 1000:.0f} ms), "
+              f"stale {stale}/{n_steps}")
+        bridge.close()
+        print("OK (no motion)")
+        return
 
     print(f"driving forward at {a.v} m/s for {a.seconds}s ...")
     for _ in range(int(a.seconds / dt)):

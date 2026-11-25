@@ -1,4 +1,6 @@
-# Robot server on the real TurtleBot3. Run inside a ROS 2 shell on the RPi or the lab PC:
+# Robot server on the real TurtleBot3. On the shared robot, start it with
+#   bash scripts/robot/pi_session.sh start [--motors] [-- --set key=value ...]
+# which picks up the drivers' ROS settings (docs/robot.md, "Shared robot"). Elsewhere, inside a ROS 2 shell:
 #   python3 -m tb3_dreamer.robot_server --config configs/robot_server/real.yaml
 # Test this file against Gazebo first (`mode: real` works there too) to debug auto-reset.
 mode: real
@@ -19,9 +21,9 @@ topics:
   pose: null             # e.g. /amcl_pose once a map of the arena exists
   pose_type: PoseWithCovarianceStamped
 
-limits:
-  v_max: 0.20
-  w_max: 1.5
+limits:                # hard cap on every command, auto-reset included
+  v_max: 0.10          # first real runs; raise only after the wheels-up and floor safety tests
+  w_max: 0.5
   stop_dist: 0.15
   front_cone_deg: 70
 

@@ -3,15 +3,15 @@
 backend: remote
 
 remote:
-  host: 192.168.3.215    # machine running the robot server (robot RPi, or the lab PC)
+  host: 192.168.0.174    # robot server on the Pi (its Wi-Fi address on our router; changes with the network)
   port: 5555
   timeout_s: 90.0        # auto-reset drives the robot back, allow for it
 
 control:
   dt: 0.1
   v_min: 0.0
-  v_max: 0.15
-  w_max: 1.0
+  v_max: 0.10            # keep <= limits in configs/robot_server/real.yaml, or the server clamps the action
+  w_max: 0.5
 
 obs:
   lidar_bins: 36

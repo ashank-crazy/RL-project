@@ -30,6 +30,25 @@ def test_lidar_binning_front_centre_and_min_pool():
     assert np.isclose(bins[2], 1.0)                  # beams 200/201 (-160 deg) -> bin 2; inf/0 are not obstacles
 
 
+def test_lidar_binning_lds02_scan():
+    # Shape of an LDS-02 scan on the lab robot: ~220-244 beams (varies per scan) from ~0 to 2*pi, about 30%
+    # NaN, and the driver reports range_min 0 / range_max 100, so validity comes from our config.
+    n, angle_min, angle_inc = 244, 0.013, 0.02572
+    ranges = np.full(n, 2.0, np.float32)
+    ranges[::3] = np.nan                     # no return
+    ranges[1] = 0.6                          # ~0.05 rad left of forward
+    ranges[n - 1] = 0.4                      # ~0.03 rad right of forward (angle ~6.27 rad wraps to ~-0.03)
+    ranges[61] = 0.05                        # below min_range: not an obstacle
+    raw = RawObs(t=0.0, ranges=ranges, angle_min=angle_min, angle_inc=angle_inc, pose=np.zeros(3))
+    proc = LidarProcessor(n_bins=36, max_range=3.5, min_range=0.12, front_cone_deg=70)
+    bins, min_r, front_min = proc(raw)
+    assert bins.shape == (36,) and np.all(np.isfinite(bins))
+    assert np.isclose(bins[18], 0.4 / 3.5)   # both near-forward beams land in the forward bin
+    assert np.isclose(front_min, 0.4)
+    assert np.isclose(min_r, 0.4)
+    assert np.all(bins <= 1.0)
+
+
 def test_goal_features():
     dist, heading, f = goal_features([0.0, 0.0, 0.0], [1.0, 1.0], 4.0)
     assert np.isclose(dist, math.sqrt(2))

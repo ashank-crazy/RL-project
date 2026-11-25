@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Run our robot server on the shared TurtleBot3 without touching the other group's setup.
+#
+#   bash scripts/robot/pi_session.sh start [--motors] [-- <robot server args>]
+#   bash scripts/robot/pi_session.sh stop        # stop the server, publish zero velocity, motors off
+#   bash scripts/robot/pi_session.sh status
+#   bash scripts/robot/pi_session.sh motors on|off
+#   bash scripts/robot/pi_session.sh attach      # open the server's tmux window (manual resets need Enter)
+#
+# Example: bash scripts/robot/pi_session.sh start --motors -- --set real.auto_reset.mode=manual
+#
+# On this robot the drivers are started at boot by another group's EventMonitor services, and ROS stays on
+# the Pi (localhost-only CycloneDDS). This script reads their ROS settings from the running TurtleBot3
+# driver process and sets them only in its own processes. It never edits their files, services, Docker
+# containers, ~/.bashrc or ~/turtlebot3_ws. See docs/robot.md ("Shared robot").
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+REPO="$PWD"
+SESSION="${DAYDREAMER_TMUX_SESSION:-daydreamer}"
+PORT="${DAYDREAMER_PORT:-5555}"
+
+die() { echo "XX $*" >&2; exit 1; }
+info() { echo "==> $*"; }
+
+ros_env() {
+  # Copy the ROS settings of the running TurtleBot3 driver into this process only.
+  local pid line setup
+  pid=$(pgrep -u "$(id -u)" -f '/turtlebot3_ros( |$)' | head -n1 || true)
+  [[ -n "$pid" ]] || die "the TurtleBot3 driver (turtlebot3_ros) is not running; its bringup service must be up first"
+  while IFS= read -r line; do
+    case "$line" in
+      ROS_DOMAIN_ID=*|ROS_LOCALHOST_ONLY=*|RMW_IMPLEMENTATION=*|CYCLONEDDS_URI=*|TURTLEBOT3_MODEL=*|LDS_MODEL=*)
+        export "${line?}" ;;
+    esac
+  done < <(tr '\0' '\n' < "/proc/$pid/environ")
+  setup=$(ls /opt/ros/*/setup.bash 2>/dev/null | head -n1 || true)
+  [[ -n "$setup" ]] || die "no ROS 2 install under /opt/ros"
+  set +u
+  # shellcheck disable=SC1090
+  source "$setup"
+  # Their workspace provides turtlebot3_msgs (for status only); sourcing it reads it and changes nothing.
+  if [[ -f "$HOME/turtlebot3_ws/install/setup.bash" ]]; then
+    # shellcheck disable=SC1091
+    source "$HOME/turtlebot3_ws/install/setup.bash"
+  fi
+  set -u
+}
+
+server_running() { tmux has-session -t "$SESSION" 2>/dev/null; }
+port_open() { ss -ltnH "sport = :$PORT" 2>/dev/null | grep -q .; }
+
+cmd_motors() {
+  local data
+  case "${1:-}" in on) data=true ;; off) data=false ;; *) die "usage: motors on|off" ;; esac
+  ros_env
+  local out
+  out=$(timeout 30 ros2 service call /motor_power std_srvs/srv/SetBool "{data: $data}" 2>&1 || true)
+  if grep -q 'success=True' <<<"$out"; then
+    info "motor power $1"
+  else
+    echo "!! /motor_power call failed: $(tail -n 2 <<<"$out" | tr '\n' ' ')"
+  fi
+}
+
+cmd_start() {
+  local motors=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --motors) motors=1; shift ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+  done
+  server_running && die "already running (tmux session '$SESSION'); run 'stop' first"
+  ros_env
+  port_open && die "port $PORT is already in use"
+  local logdir extra=""
+  logdir="$REPO/runs/$(date +%Y%m%d_%H%M%S)_robot_server"
+  mkdir -p "$logdir"
+  if [[ $# -gt 0 ]]; then extra=$(printf ' %q' "$@"); fi
+  info "ROS_DOMAIN_ID=$ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY:-} RMW=${RMW_IMPLEMENTATION:-default}"
+  info "starting robot server in tmux session '$SESSION', log: ${logdir#"$REPO"/}/server.log"
+  tmux new-session -d -s "$SESSION" "bash '$REPO/scripts/robot/pi_session.sh' _serve '$logdir'$extra"
+  for _ in $(seq 1 60); do
+    port_open && break
+    server_running || die "server exited; see ${logdir#"$REPO"/}/server.log"
+    sleep 1
+  done
+  port_open || die "server did not open port $PORT within 60 s; see ${logdir#"$REPO"/}/server.log"
+  info "listening on port $PORT"
+  if [[ "$motors" == 1 ]]; then cmd_motors on; fi
+}
+
+cmd_serve() {
+  # Runs inside the tmux session. Ctrl-C reaches python, which stops the robot on the way out.
+  local logdir="$1"; shift
+  ros_env
+  exec > >(tee -ai "$logdir/server.log") 2>&1
+  bash "$REPO/scripts/run_robot_server.sh" real --logdir "$logdir" "$@"
+}
+
+cmd_stop() {
+  if server_running; then
+    info "stopping robot server"
+    tmux send-keys -t "$SESSION" C-c
+    for _ in $(seq 1 15); do server_running || break; sleep 1; done
+    if server_running; then
+      echo "!! server did not exit after Ctrl-C; closing its session"
+      tmux kill-session -t "$SESSION" || true
+    fi
+  else
+    info "robot server is not running"
+  fi
+  ros_env
+  info "publishing zero velocity"
+  timeout 20 ros2 topic pub --times 5 --rate 10 /cmd_vel geometry_msgs/msg/Twist "{}" >/dev/null \
+    || echo "!! zero-velocity publish failed"
+  cmd_motors off
+}
+
+cmd_status() {
+  if server_running; then echo "server: running (tmux session '$SESSION')"; else echo "server: not running"; fi
+  if port_open; then echo "port $PORT: listening"; else echo "port $PORT: closed"; fi
+  ros_env
+  timeout 30 python3 - <<'PY'
+import time
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+
+rclpy.init()
+node = Node("daydreamer_status")
+state = {}
+try:
+    from turtlebot3_msgs.msg import SensorState
+    node.create_subscription(SensorState, "/sensor_state", lambda m: state.update(ss=m), qos_profile_sensor_data)
+except ImportError:
+    pass
+t0 = time.time()
+while time.time() - t0 < 3.0:
+    rclpy.spin_once(node, timeout_sec=0.1)
+pubs = sorted(f"{i.node_namespace.rstrip('/')}/{i.node_name}" for i in node.get_publishers_info_by_topic("/cmd_vel"))
+print("/cmd_vel publishers:", ", ".join(pubs) or "none")
+if "ss" in state:
+    print(f"motor torque: {'on' if state['ss'].torque else 'off'}, OpenCR battery: {state['ss'].battery:.2f} V")
+else:
+    print("no /sensor_state received")
+node.destroy_node()
+rclpy.shutdown()
+PY
+}
+
+case "${1:-}" in
+  start) shift; cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  motors) shift; cmd_motors "$@" ;;
+  attach) exec tmux attach -t "$SESSION" ;;
+  _serve) shift; cmd_serve "$@" ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac
