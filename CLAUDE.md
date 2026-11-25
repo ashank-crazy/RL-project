@@ -44,7 +44,7 @@ Two processes joined by a small TCP protocol (`tb3_dreamer/wire.py`), so the ROS
    - reward: progress toward goal (shaped), optional negative distance, step penalty, goal bonus, collision penalty
    - episode end: goal reached, collision, or step limit
 2. Gazebo twin of the lab arena (`ros2_ws/src/tb3_rl_bringup`, 4 m × 4 m fenced area + goal marker).
-3. Safety layer: lidar-based stop on both sides of the link, a cmd_vel watchdog in the server, auto-reset between episodes.
+3. Safety layer: lidar-based stop on both sides of the link, a cmd_vel watchdog in the server, a separate Pi-side watchdog process that stops the robot if the server dies (the TurtleBot3 drivers keep the last command forever), auto-reset between episodes.
 4. Learner (GPU) ↔ robot link over TCP.
 5. Logging: every run writes config + git hash under `runs/<date>_<name>/`; Dreamer writes `metrics.jsonl`, SAC writes `monitor.csv`.
 6. Baselines: SAC (Stable-Baselines3) on the same env; ROBOTIS DQN if time allows.

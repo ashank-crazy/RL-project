@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run our robot server on the shared TurtleBot3 without touching the other group's setup.
 #
-#   bash scripts/robot/pi_session.sh start [--motors] [-- <robot server args>]
+#   bash scripts/robot/pi_session.sh start [--motors] [-- <robot server args>]   # server + watchdog
 #   bash scripts/robot/pi_session.sh stop        # stop the server, publish zero velocity, motors off
 #   bash scripts/robot/pi_session.sh status
 #   bash scripts/robot/pi_session.sh motors on|off
@@ -13,10 +13,15 @@
 # the Pi (localhost-only CycloneDDS). This script reads their ROS settings from the running TurtleBot3
 # driver process and sets them only in its own processes. It never edits their files, services, Docker
 # containers, ~/.bashrc or ~/turtlebot3_ws. See docs/robot.md ("Shared robot").
+#
+# The drivers keep executing the last /cmd_vel forever, so every session also runs a watchdog
+# (tb3_dreamer/robot_server/watchdog.py) that stops the robot if the server dies or goes silent.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 REPO="$PWD"
 SESSION="${DAYDREAMER_TMUX_SESSION:-daydreamer}"
+WATCH_SESSION="$SESSION-watchdog"
+STATE="$REPO/runs/.pi_session_logdir"   # runs/ is gitignored
 PORT="${DAYDREAMER_PORT:-5555}"
 
 die() { echo "XX $*" >&2; exit 1; }
@@ -46,8 +51,10 @@ ros_env() {
   set -u
 }
 
-server_running() { tmux has-session -t "$SESSION" 2>/dev/null; }
+server_running() { tmux has-session -t "=$SESSION" 2>/dev/null; }
+watchdog_running() { tmux has-session -t "=$WATCH_SESSION" 2>/dev/null; }
 port_open() { ss -ltnH "sport = :$PORT" 2>/dev/null | grep -q .; }
+server_pid() { pgrep -u "$(id -u)" -nf 'python3 -m tb3_dreamer.robot_server( |$)' || true; }
 
 cmd_motors() {
   local data
@@ -72,7 +79,7 @@ cmd_start() {
       *) break ;;
     esac
   done
-  server_running && die "already running (tmux session '$SESSION'); run 'stop' first"
+  if server_running || watchdog_running; then die "a session is already running; run 'stop' first"; fi
   ros_env
   port_open && die "port $PORT is already in use"
   local logdir extra=""
@@ -89,7 +96,34 @@ cmd_start() {
   done
   port_open || die "server did not open port $PORT within 60 s; see ${logdir#"$REPO"/}/server.log"
   info "listening on port $PORT"
+  echo "$logdir" > "$STATE"
+
+  local pid
+  pid=$(server_pid)
+  [[ -n "$pid" ]] || { cmd_stop; die "could not find the server process"; }
+  info "starting watchdog for server pid $pid in tmux session '$WATCH_SESSION'"
+  tmux new-session -d -s "$WATCH_SESSION" "bash '$REPO/scripts/robot/pi_session.sh' _watch '$logdir' $pid$extra"
+  for _ in $(seq 1 60); do
+    grep -q "watching robot server" "$logdir/watchdog.log" 2>/dev/null && break
+    watchdog_running || break
+    sleep 1
+  done
+  if ! grep -q "watching robot server" "$logdir/watchdog.log" 2>/dev/null; then
+    echo "XX watchdog did not start (see ${logdir#"$REPO"/}/watchdog.log); stopping, not driving without it" >&2
+    cmd_stop
+    exit 1
+  fi
+  info "watchdog running"
   if [[ "$motors" == 1 ]]; then cmd_motors on; fi
+}
+
+cmd_watch() {
+  # Runs inside the watchdog's tmux session.
+  local logdir="$1" pid="$2"; shift 2
+  ros_env
+  exec > >(tee -ai "$logdir/watchdog.log") 2>&1
+  export PYTHONPATH="$REPO:${PYTHONPATH:-}"
+  exec python3 -m tb3_dreamer.robot_server.watchdog --pid "$pid" --config configs/robot_server/real.yaml "$@"
 }
 
 cmd_serve() {
@@ -101,16 +135,31 @@ cmd_serve() {
 }
 
 cmd_stop() {
+  local logdir=""
+  if [[ -f "$STATE" ]]; then logdir=$(cat "$STATE"); fi
   if server_running; then
     info "stopping robot server"
-    tmux send-keys -t "$SESSION" C-c
+    tmux send-keys -t "=$SESSION:" C-c
     for _ in $(seq 1 15); do server_running || break; sleep 1; done
     if server_running; then
       echo "!! server did not exit after Ctrl-C; closing its session"
-      tmux kill-session -t "$SESSION" || true
+      tmux kill-session -t "=$SESSION" || true
     fi
   else
     info "robot server is not running"
+  fi
+  # The watchdog sees the server exit, publishes zero velocity, switches the motors off and exits.
+  if watchdog_running; then
+    for _ in $(seq 1 20); do watchdog_running || break; sleep 1; done
+    if watchdog_running; then
+      echo "!! watchdog still running; closing its session"
+      tmux kill-session -t "=$WATCH_SESSION" || true
+    fi
+  fi
+  rm -f "$STATE"
+  if [[ -n "$logdir" ]] && grep -q "motor power off: True" "$logdir/watchdog.log" 2>/dev/null; then
+    info "watchdog published zero velocity and switched the motors off"
+    return 0
   fi
   ros_env
   info "publishing zero velocity"
@@ -121,6 +170,7 @@ cmd_stop() {
 
 cmd_status() {
   if server_running; then echo "server: running (tmux session '$SESSION')"; else echo "server: not running"; fi
+  if watchdog_running; then echo "watchdog: running"; else echo "watchdog: not running"; fi
   if port_open; then echo "port $PORT: listening"; else echo "port $PORT: closed"; fi
   ros_env
   timeout 30 python3 - <<'PY'
@@ -156,7 +206,8 @@ case "${1:-}" in
   stop) cmd_stop ;;
   status) cmd_status ;;
   motors) shift; cmd_motors "$@" ;;
-  attach) exec tmux attach -t "$SESSION" ;;
+  attach) exec tmux attach -t "=$SESSION" ;;
   _serve) shift; cmd_serve "$@" ;;
+  _watch) shift; cmd_watch "$@" ;;
   *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

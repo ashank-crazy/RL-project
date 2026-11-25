@@ -36,8 +36,12 @@ bash scripts/robot/pi_session.sh status           # server, /cmd_vel publishers,
 bash scripts/robot/pi_session.sh attach           # the server's terminal (manual resets wait for Enter there)
 bash scripts/robot/pi_session.sh stop             # always at the end of a slot
 ```
-`stop` shuts the server down, publishes zero velocity and switches the motors off, which is how their system
-leaves the robot. Each session writes its log and effective config to `runs/<date>_robot_server/` (gitignored).
+`start` also runs a watchdog (`tb3_dreamer/robot_server/watchdog.py`) in its own tmux session, and refuses to go
+on without it. If the server process dies, the watchdog publishes zero velocity, switches the motors off and exits.
+If `/cmd_vel` goes quiet for `cmd_timeout` while the robot is moving, it publishes zero velocity.
+`stop` shuts the server down; the watchdog then stops the robot and switches the motors off, which is how their
+system leaves the robot. Each session writes `server.log`, `watchdog.log` and the effective config to
+`runs/<date>_robot_server/` (gitignored).
 
 How our session interacts with their system:
 - While our server runs, their bridge sees a second `/cmd_vel` publisher. It reports a conflict and refuses to
@@ -100,7 +104,8 @@ network, run an SSH tunnel from the GPU box: `ssh -L 5555:localhost:5555 <user>@
 - The robot server zeroes `/cmd_vel` in three cases: no command arrives within `cmd_timeout` (0.5 s), the client
   disconnects, or a handler errors. It also stops the robot on Ctrl-C, SIGTERM and SIGHUP.
 - The robot server cannot stop the robot after `kill -9`, and the drivers do not stop by themselves: they keep the
-  last command (checked wheels-up on 2026-11-25). No floor tests until a Pi-side watchdog covers this.
+  last command (checked wheels-up on 2026-11-25). The Pi-side watchdog started by `pi_session.sh` covers this. It
+  covers a server crash and a frozen server, but not the watchdog itself dying at the same time.
 - If the OpenCR board starts up without battery power, it finds no motors: the wheel encoders read 0 and the wheels
   ignore commands. Switch the OpenCR off and on with the battery connected. That also reboots the Pi.
 - Both the server (`limits.stop_dist`) and the trainer (`safety.stop_dist`) refuse forward motion when the front
