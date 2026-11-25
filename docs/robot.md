@@ -62,7 +62,10 @@ How our session interacts with their system:
 5. Still wheels-up: start a forward command and `kill -9` the server's python process. If the wheels keep
    spinning, the drivers hold the last command, so add a watchdog on the Pi before any floor test.
    Run `pi_session.sh stop` afterwards. **Result on 2026-11-25: the wheels kept spinning at full commanded
-   speed after `kill -9`, so the drivers have no command timeout of their own.**
+   speed after `kill -9`, so the drivers have no command timeout of their own.** With the Pi-side watchdog, the
+   same test (wheels up, 0.05 m/s) passes. When the server was frozen (SIGSTOP), the wheels kept going for the
+   0.5 s timeout and were stopped within 1 s. When it was killed, they were stopped within 0.5 s and the motors
+   switched off.
 6. On the floor in a clear area, check that the lidar stop fires with a box in front of the robot. Then run
    `python scripts/smoke_test.py --env configs/env/real.yaml --episodes 2 --no-random` with manual resets.
 7. Only once that works, switch to `real.auto_reset.mode=auto` and test auto-reset a few times before training.
