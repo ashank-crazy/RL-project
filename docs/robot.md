@@ -53,10 +53,12 @@ How our session interacts with their system:
    the scan size and never drives.
 4. Put the robot on a box with its wheels off the ground. Then `pi_session.sh stop`, then
    `pi_session.sh start --motors -- --set real.auto_reset.mode=manual`, then
-   `python scripts/teleop_check.py --host <pi-ip> --no-reset`. It drives 30 cm and turns.
+   `python scripts/teleop_check.py --host <pi-ip> --no-reset`. It drives 30 cm and turns. With the wheels up,
+   the turn shows about 0 rad: odometry takes yaw from the IMU, and the body does not rotate.
 5. Still wheels-up: start a forward command and `kill -9` the server's python process. If the wheels keep
    spinning, the drivers hold the last command, so add a watchdog on the Pi before any floor test.
-   Run `pi_session.sh stop` afterwards.
+   Run `pi_session.sh stop` afterwards. **Result on 2026-11-25: the wheels kept spinning at full commanded
+   speed after `kill -9`, so the drivers have no command timeout of their own.**
 6. On the floor in a clear area, check that the lidar stop fires with a box in front of the robot. Then run
    `python scripts/smoke_test.py --env configs/env/real.yaml --episodes 2 --no-random` with manual resets.
 7. Only once that works, switch to `real.auto_reset.mode=auto` and test auto-reset a few times before training.
@@ -97,8 +99,10 @@ network, run an SSH tunnel from the GPU box: `ssh -L 5555:localhost:5555 <user>@
 ## Safety
 - The robot server zeroes `/cmd_vel` in three cases: no command arrives within `cmd_timeout` (0.5 s), the client
   disconnects, or a handler errors. It also stops the robot on Ctrl-C, SIGTERM and SIGHUP.
-- The robot server cannot stop the robot after `kill -9`. Whether the drivers then stop by themselves is not yet
-  verified (checklist step 5).
+- The robot server cannot stop the robot after `kill -9`, and the drivers do not stop by themselves: they keep the
+  last command (checked wheels-up on 2026-11-25). No floor tests until a Pi-side watchdog covers this.
+- If the OpenCR board starts up without battery power, it finds no motors: the wheel encoders read 0 and the wheels
+  ignore commands. Switch the OpenCR off and on with the battery connected. That also reboots the Pi.
 - Both the server (`limits.stop_dist`) and the trainer (`safety.stop_dist`) refuse forward motion when the front
   lidar cone sees something closer than the threshold. Leave both on.
 - `limits.v_max` and `limits.w_max` in `configs/robot_server/real.yaml` cap every command, auto-reset included. For

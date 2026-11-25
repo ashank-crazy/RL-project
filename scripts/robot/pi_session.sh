@@ -54,7 +54,8 @@ cmd_motors() {
   case "${1:-}" in on) data=true ;; off) data=false ;; *) die "usage: motors on|off" ;; esac
   ros_env
   local out
-  out=$(timeout 30 ros2 service call /motor_power std_srvs/srv/SetBool "{data: $data}" 2>&1 || true)
+  # The ros2 CLI can take 10-20 s to start on the busy Pi, more right after a boot.
+  out=$(timeout 60 ros2 service call /motor_power std_srvs/srv/SetBool "{data: $data}" 2>&1 || true)
   if grep -q 'success=True' <<<"$out"; then
     info "motor power $1"
   else
@@ -113,7 +114,7 @@ cmd_stop() {
   fi
   ros_env
   info "publishing zero velocity"
-  timeout 20 ros2 topic pub --times 5 --rate 10 /cmd_vel geometry_msgs/msg/Twist "{}" >/dev/null \
+  timeout 60 ros2 topic pub --times 5 --rate 10 /cmd_vel geometry_msgs/msg/Twist "{}" >/dev/null \
     || echo "!! zero-velocity publish failed"
   cmd_motors off
 }
