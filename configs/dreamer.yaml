@@ -39,6 +39,7 @@ tb3_real:
   script: parallel
   run.actor_batch: 1
   run.train_ratio: 1024    # real steps are expensive, squeeze more learning out of each
+  run.save_every: 120      # checkpoint every 2 min: a session can end with the battery; resume with the same --logdir
 
 cpu:
   jax.platform: cpu

@@ -70,6 +70,23 @@ How our session interacts with their system:
    `python scripts/smoke_test.py --env configs/env/real.yaml --episodes 2 --no-random` with manual resets.
 7. Only once that works, switch to `real.auto_reset.mode=auto` and test auto-reset a few times before training.
 
+## Training from the GPU box
+The robot sits behind the team router, so the GPU box (`rl-group3@192.168.3.215`) cannot reach it directly.
+A laptop on the team router relays through a reverse SSH tunnel. Measured on 2026-11-25: 112 ms per step through
+the tunnel (control_dt 100 ms), 3 ms more than direct.
+
+1. On the Pi: `bash scripts/robot/pi_session.sh start --motors`.
+2. On the laptop, kept open for the whole session:
+   `ssh -N -o ServerAliveInterval=15 -o ExitOnForwardFailure=yes -R 5555:192.168.0.174:5555 rl-group3@192.168.3.215`
+3. On the GPU box, inside tmux so that an SSH drop does not stop training:
+   `cd ~/RL-project && TB3_REMOTE_HOST=127.0.0.1 CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/train_dreamer.py
+   --configs tb3 tb3_real --jax.prealloc False --logdir runs/<date>_dreamer_real`.
+   Pass the same `--logdir` in the next session to resume. A checkpoint is saved every 2 min (`tb3_real`).
+4. To finish: Ctrl-C the trainer, run `pi_session.sh stop`, then close the tunnel.
+
+Open the tunnel only during sessions: while it is open, anyone logged in on the GPU box can connect to its port.
+`--jax.prealloc False` and one GPU keep us from taking memory the other groups on that box need.
+
 ## Our own SD card (fallback)
 Use this only on a microSD card of our own, never on the shared robot's card. ROBOTIS ships no pre-built Humble
 image, so the setup is Ubuntu Server plus a setup script. Reflashing erases the card.
