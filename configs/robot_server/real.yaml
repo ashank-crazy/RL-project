@@ -7,6 +7,7 @@ mode: real
 host: 0.0.0.0
 port: 5555
 use_sim_time: false
+pose_origin: session_start   # (0, 0, 0) = where the robot is when the server starts; never reset the shared /odom
 control_dt: 0.1
 cmd_publish_hz: 20
 cmd_timeout: 0.5
@@ -24,7 +25,8 @@ topics:
 limits:                # hard cap on every command, auto-reset included
   v_max: 0.10          # first real runs; raise only after the wheels-up and floor safety tests
   w_max: 0.5
-  stop_dist: 0.15
+  stop_dist: 0.30      # m from the lidar, which sits ~0.13 m behind the front edge; the LDS-02 is blind below ~0.16 m.
+                       # Floor test 2026-11-25 at 0.05 m/s: stopped at 0.29-0.32 m.
   front_cone_deg: 70
 
 real:

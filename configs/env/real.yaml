@@ -21,7 +21,8 @@ obs:
 
 task:
   goal_radius: 0.30
-  collision_dist: 0.20
+  collision_dist: 0.35   # > safety.stop_dist > server stop_dist (0.30), as in sim: getting close ends the episode
+                         # before a stop layer blocks the action
   max_steps: 300
   start:
     pose: [0.0, 0.0, 0.0]  # the odom origin: where the robot is powered on
@@ -40,6 +41,6 @@ task:
     heading: 0.0
 
 safety:
-  stop_dist: 0.20
+  stop_dist: 0.32        # client-side stop, just outside the server's 0.30
   front_cone_deg: 70
   stale_s: 0.5

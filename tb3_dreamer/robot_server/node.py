@@ -24,6 +24,14 @@ def wrap_angle(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
+def relative_pose(origin, pose):
+    """`pose` expressed in the frame of `origin`; both are (x, y, yaw) in the same frame."""
+    ox, oy, oyaw = origin
+    dx, dy = pose[0] - ox, pose[1] - oy
+    c, s = math.cos(oyaw), math.sin(oyaw)
+    return (c * dx + s * dy, -s * dx + c * dy, wrap_angle(pose[2] - oyaw))
+
+
 _POSE_TYPES = {
     "PoseStamped": PoseStamped,
     "PoseWithCovarianceStamped": PoseWithCovarianceStamped,
@@ -44,6 +52,11 @@ class RobotNode(Node):
         self._pose = None       # (x, y, yaw, t)
         self._odom_vel = (0.0, 0.0)
         self._pose_from_topic = bool(topics.get("pose"))
+        # "session_start": poses are relative to where the robot was when the server started, so the task's
+        # start pose (0, 0, 0) is wherever you put the robot before starting a session. On the shared robot,
+        # /odom starts wherever the drivers booted and we must not reset it. "odom": raw odometry (Gazebo).
+        self._origin_mode = str(cfg.get("pose_origin", "odom"))
+        self._origin = None     # (x, y, yaw) in the raw frame
 
         self.create_subscription(LaserScan, topics["scan"], self._on_scan, qos_profile_sensor_data)
         self.create_subscription(Odometry, topics["odom"], self._on_odom, 10)
@@ -80,12 +93,21 @@ class RobotNode(Node):
         with self._lock:
             self._odom_vel = (float(msg.twist.twist.linear.x), float(msg.twist.twist.angular.z))
             if not self._pose_from_topic:
-                self._pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation), self.now())
+                self._set_pose(p.position.x, p.position.y, yaw_from_quat(p.orientation))
 
     def _on_pose(self, msg):
         p = msg.pose.pose if hasattr(msg.pose, "pose") else msg.pose
         with self._lock:
-            self._pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation), self.now())
+            self._set_pose(p.position.x, p.position.y, yaw_from_quat(p.orientation))
+
+    def _set_pose(self, x, y, yaw):
+        """Store a pose from the raw frame, relative to the session origin if configured. Caller holds the lock."""
+        if self._origin_mode == "session_start":
+            if self._origin is None:
+                self._origin = (x, y, yaw)
+                self.get_logger().info("pose origin: raw (%.3f, %.3f, %.3f) is (0, 0, 0) for this session" % self._origin)
+            x, y, yaw = relative_pose(self._origin, (x, y, yaw))
+        self._pose = (x, y, yaw, self.now())
 
     # ----- time ---------------------------------------------------------
     def now(self):
