@@ -134,6 +134,8 @@ class NavTask:
         self.goal_radius = float(t["goal_radius"])
         self.collision_dist = float(t["collision_dist"])
         self.max_steps = int(t["max_steps"])
+        b = t.get("bounds")   # [xmin, xmax, ymin, ymax]: leaving this box ends the episode like a collision
+        self.bounds = None if b is None else [float(x) for x in b]
         self.rw = {k: float(v) for k, v in t["reward"].items()}
         self.stop_dist = float(s.get("stop_dist", 0.0))
         self.stale_stop = bool(s.get("stale_stop", True))
@@ -206,7 +208,10 @@ class NavTask:
         obs, info = self.observe(raw)
         dist = info["dist"]
         collided = bool(raw.collision) or info["min_range"] < self.collision_dist
-        reached = dist < self.goal_radius
+        x, y = float(raw.pose[0]), float(raw.pose[1])
+        out = self.bounds is not None and not (
+            self.bounds[0] <= x <= self.bounds[1] and self.bounds[2] <= y <= self.bounds[3])
+        reached = dist < self.goal_radius and not out
 
         reward = (
             self.rw.get("progress", 0.0) * (self.prev_dist - dist)
@@ -216,11 +221,11 @@ class NavTask:
         )
         if reached:
             reward += self.rw.get("goal", 0.0)
-        if collided:
+        if collided or out:
             reward += self.rw.get("collision", 0.0)
 
-        terminated = reached or collided
+        terminated = reached or collided or out
         truncated = (not terminated) and self.steps >= self.max_steps
         self.prev_dist = dist
-        info.update(steps=self.steps, success=reached, collision=collided)
+        info.update(steps=self.steps, success=reached, collision=collided, out_of_bounds=out)
         return obs, float(reward), terminated, truncated, info

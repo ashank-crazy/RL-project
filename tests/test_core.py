@@ -96,6 +96,17 @@ def test_collision_terminates_with_penalty(task):
     assert term and info["collision"]
 
 
+def test_out_of_bounds_ends_episode():
+    task = NavTask(load_config("configs/env/mock.yaml", {"task.bounds": [-0.5, 0.5, -0.5, 0.5]}))
+    far = np.full(360, 3.5)
+    task.reset(make_raw(far), goal=[0.45, 0.45])
+    obs, r, term, trunc, info = task.step(make_raw(far, pose=(0.3, 0.0, 0.0)), (0.2, 0.0))
+    assert not term and not info["out_of_bounds"]
+    # within goal_radius of the goal, but outside the bounds: a failure, not a success
+    obs, r, term, trunc, info = task.step(make_raw(far, pose=(0.3, 0.6, 0.0)), (0.2, 0.0))
+    assert term and info["out_of_bounds"] and not info["success"] and r < -5.0
+
+
 def test_truncation_at_max_steps(task):
     far = np.full(360, 3.5)
     task.reset(make_raw(far), goal=[1.5, 1.5])

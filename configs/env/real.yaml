@@ -24,14 +24,16 @@ task:
   collision_dist: 0.35   # > safety.stop_dist > server stop_dist (0.30), as in sim: getting close ends the episode
                          # before a stop layer blocks the action
   max_steps: 300
+  bounds: [-0.7, 0.7, -0.7, 0.7]   # m around the start; leaving it ends the episode (no arena walls yet).
+                                   # Widen with goal.box once the 4 m arena is set up.
   start:
     pose: [0.0, 0.0, 0.0]  # the odom origin: where the robot is powered on
     box: null              # real robot always resets to `pose`
     random_yaw: false
   goal:
     fixed: null
-    box: [-1.2, 1.2, -1.2, 1.2]
-    min_dist: 0.8
+    box: [-0.5, 0.5, -0.5, 0.5]    # small test area (~1.5 m x 1.5 m clear); was +-1.2 m
+    min_dist: 0.35
   reward:
     progress: 5.0
     dist: 0.0
