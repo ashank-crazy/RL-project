@@ -65,7 +65,7 @@ with the Docker image (`docker/Dockerfile.sim`, GPU passthrough via `--gpus all`
 # 1. simulator (headless; drop gui:=false to watch it)
 cd ros2_ws && colcon build --symlink-install && source install/setup.bash && cd ..
 export TURTLEBOT3_MODEL=waffle_pi
-ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:=arena_fast.world
+ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:=arena.world
 
 # 2. robot server (system python, ROS sourced)
 bash scripts/run_robot_server.sh gazebo
@@ -79,6 +79,21 @@ python scripts/train_sac.py --env configs/env/gazebo.yaml --name sac_gazebo
 `tb3_gazebo` uses DreamerV3's `parallel` script: actor, learner, replay and the env run in separate
 processes, so gradient steps never block the control loop. The same holds for `tb3_real`.
 `docker/compose.yml` runs the three pieces as services.
+
+Use `arena.world` (real time). The sim does not wait for the client, so in `arena_fast.world` each 0.1 s step
+lasts several sim-seconds and the robot overshoots.
+
+**Without Docker or ROS (the course GPU box), with rootless podman:**
+```bash
+podman build -f docker/Dockerfile.sim -t tb3-dreamer-sim .     # once, ~20 min
+bash scripts/sim/podman_sim.sh up                               # Gazebo + robot server on port 5556
+TB3_REMOTE_HOST=127.0.0.1 TB3_REMOTE_PORT=5556 .venv/bin/python scripts/teleop_check.py --port 5556
+TB3_REMOTE_HOST=127.0.0.1 TB3_REMOTE_PORT=5556 CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/train_dreamer.py \
+  --configs tb3 tb3_gazebo --jax.prealloc False --logdir runs/{timestamp}_dreamer_gazebo
+bash scripts/sim/podman_sim.sh down                             # when done: it uses ~3 CPU cores
+```
+Measured on the GPU box (2026-11-25): 8.7 env steps/s (115 ms per step), and the learner keeps up with the
+train ratio.
 
 ## Real robot
 
