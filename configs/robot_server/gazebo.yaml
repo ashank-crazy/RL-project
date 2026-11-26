@@ -32,4 +32,8 @@ gazebo:
   set_state_service: /gazebo/set_entity_state
   reset_world_service: /reset_world
   settle_s: 0.3                  # wait after a teleport before reading sensors
+  skip_scans: 1                  # then drop this many scans: one after a teleport can hold phantom returns at
+                                 # ~0.12 m (front-left), which ended ~3% of episodes as a first-step collision
+  clear_dist: 0.20               # and wait (up to max_extra_scans) while anything is closer than this
+  max_extra_scans: 5
   service_timeout_s: 5.0

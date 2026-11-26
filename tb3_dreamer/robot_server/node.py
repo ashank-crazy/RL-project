@@ -181,6 +181,18 @@ class RobotNode(Node):
                 return False
             time.sleep(0.01)
 
+    def wait_new_scan(self, timeout):
+        """Block until a scan newer than the latest one arrives."""
+        with self._lock:
+            t_last = self._scan["t"] if self._scan is not None else float("-inf")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                if self._scan is not None and self._scan["t"] > t_last:
+                    return True
+            time.sleep(0.01)
+        return False
+
     def pose(self):
         with self._lock:
             return None if self._pose is None else self._pose[:3]
@@ -198,6 +210,15 @@ class RobotNode(Node):
         angles = wrap_angle(s["angle_min"] + s["angle_inc"] * np.arange(len(r)))
         mask = np.abs(angles) <= math.radians(cone_deg) / 2
         valid = mask & np.isfinite(r) & (r >= min_range)
+        return float(r[valid].min()) if valid.any() else float("inf")
+
+    def min_range(self, min_range=0.05):
+        """Smallest valid range over the whole scan; inf if no scan yet."""
+        s = self.scan()
+        if s is None:
+            return float("inf")
+        r = s["ranges"]
+        valid = np.isfinite(r) & (r >= min_range)
         return float(r[valid].min()) if valid.any() else float("inf")
 
     def side_clearance(self, min_range=0.05):

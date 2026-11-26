@@ -18,6 +18,9 @@ class GazeboReset:
         self.robot_name = g.get("robot_name", "waffle_pi")
         self.goal_name = g.get("goal_name", "goal_marker")
         self.settle = float(g.get("settle_s", 0.3))
+        self.skip_scans = int(g.get("skip_scans", 1))
+        self.clear_dist = float(g.get("clear_dist", 0.20))
+        self.max_extra_scans = int(g.get("max_extra_scans", 5))
         self.timeout = float(g.get("service_timeout_s", 5.0))
         self.stale_after = float(cfg.get("stale_s", 0.5))
         self._set_state = node.create_client(SetEntityState, g.get("set_state_service", "/gazebo/set_entity_state"))
@@ -67,6 +70,19 @@ class GazeboReset:
         node.sleep(self.settle)
         node.stop()
         node.wait_fresh(t0 + self.settle, timeout=5.0)
+        # Gazebo sometimes publishes one scan after a teleport with phantom returns at the lidar's minimum range
+        # (~40 beams at 0.12-0.14 m, front-left), even after the settle time. It ended ~3% of training episodes
+        # as a "collision" on their first step. The next scan is clean, so skip `skip_scans` scans, then wait
+        # (up to max_extra_scans) while anything is closer than clear_dist, which no start pose should be.
+        for _ in range(self.skip_scans):
+            node.wait_new_scan(timeout=2.0)
+        extra = 0
+        while node.min_range() < self.clear_dist and extra < self.max_extra_scans:
+            node.wait_new_scan(timeout=2.0)
+            extra += 1
+        if extra:
+            node.get_logger().warn("reset: return at %.2f m after the teleport; waited %d more scan(s)%s" % (
+                node.min_range(), extra, "" if node.min_range() >= self.clear_dist else ", still there"))
         return node.observe(self.stale_after)
 
 
