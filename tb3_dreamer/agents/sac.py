@@ -99,7 +99,10 @@ def train_sac(
                 writer.writerow(stats)
             print(f"[eval] {stats}")
 
-    model = SAC("MultiInputPolicy", env, verbose=1, seed=seed, device=device, **sac_cfg["sac"])
+    kwargs = dict(sac_cfg["sac"])
+    if isinstance(kwargs.get("train_freq"), list):   # YAML [1, episode] -> SB3's (1, "episode")
+        kwargs["train_freq"] = tuple(kwargs["train_freq"])
+    model = SAC("MultiInputPolicy", env, verbose=1, seed=seed, device=device, **kwargs)
     callbacks = [
         CheckpointCallback(save_freq=int(sac_cfg.get("checkpoint_every", 20000)), save_path=str(logdir / "ckpt"), name_prefix="sac"),
         EvalLogger(int(sac_cfg.get("eval_every", 0)), int(sac_cfg.get("eval_episodes", 5))),

@@ -7,11 +7,15 @@ pytest.importorskip("stable_baselines3")
 from tb3_dreamer.agents.sac import train_sac  # noqa: E402
 
 
-def test_sac_evaluates_on_the_shared_env(tmp_path):
+@pytest.mark.parametrize("schedule", [
+    "train_freq: 1\n  gradient_steps: 1",               # update after every step
+    "train_freq: [1, episode]\n  gradient_steps: -1",   # update between episodes (configs/sac.yaml)
+])
+def test_sac_evaluates_on_the_shared_env(tmp_path, schedule):
     cfg = tmp_path / "sac.yaml"
     cfg.write_text(
         "total_steps: 600\neval_every: 150\neval_episodes: 2\ncheckpoint_every: 100000\n"
-        "sac:\n  learning_starts: 100\n  batch_size: 32\n  buffer_size: 1000\n  train_freq: 1\n"
+        f"sac:\n  learning_starts: 100\n  batch_size: 32\n  buffer_size: 1000\n  {schedule}\n"
         "  policy_kwargs:\n    net_arch: [32, 32]\n")
     # The overnight Gazebo run crashed right after its first evaluation ("call reset() before step()").
     logdir = train_sac("configs/env/mock.yaml", str(cfg), env_overrides={"task.max_steps": 40},

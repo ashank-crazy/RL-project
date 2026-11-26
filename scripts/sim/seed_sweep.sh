@@ -29,8 +29,9 @@ for SEED in "$@"; do
     .venv/bin/python scripts/train_dreamer.py --configs tb3 tb3_gazebo --jax.prealloc False \
       --seed "$SEED" --run.steps "$STEPS" --logdir "$RUN" > "$RUN.log" 2>&1
   else
-    .venv/bin/python scripts/train_sac.py --env configs/env/gazebo.yaml --steps "$STEPS" --seed "$SEED" \
-      --logdir "$RUN" > "$RUN.log" 2>&1
+    # torch defaults to one CPU thread per core (64 here), which thrashes on the shared, oversubscribed box
+    OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" .venv/bin/python scripts/train_sac.py --env configs/env/gazebo.yaml \
+      --steps "$STEPS" --seed "$SEED" --logdir "$RUN" > "$RUN.log" 2>&1
   fi
   echo "==> $(date '+%F %T') $METHOD seed $SEED exited with code $?"
 done
