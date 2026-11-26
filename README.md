@@ -95,6 +95,13 @@ bash scripts/sim/podman_sim.sh down                             # when done: it 
 Measured on the GPU box (2026-11-25): 8.7 env steps/s (115 ms per step), and the learner keeps up with the
 train ratio.
 
+Seed sweeps run one container per sweep and stop it at the end (`runs/<date>_<method>_gazebo_s<seed>/`):
+```bash
+tmux new -d -s dd-sweep-dreamer "CUDA_VISIBLE_DEVICES=0 bash scripts/sim/seed_sweep.sh dreamer 30000 0 1 2"
+tmux new -d -s dd-sweep-sac "DD_SIM_NAME=dd-sim2 DD_SIM_PORT=5557 DD_SIM_DOMAIN=48 CUDA_VISIBLE_DEVICES=0 \
+  bash scripts/sim/seed_sweep.sh sac 50000 0 1 2"
+```
+
 ## Real robot
 
 See [docs/robot.md](docs/robot.md). Short version: bring up the robot, run
