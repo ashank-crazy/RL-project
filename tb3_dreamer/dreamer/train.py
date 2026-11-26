@@ -10,8 +10,12 @@ logger, run scripts) is DreamerV3's own code, untouched.
 
 from __future__ import annotations
 
+import json
 import os
+import signal
 import sys
+import threading
+import time
 from functools import partial as bind
 from pathlib import Path
 
@@ -53,6 +57,83 @@ def load_configs():
     configs["defaults"]["env"]["tb3"] = {"config": "configs/env/mock.yaml"}
     configs.update(overlay)
     return configs
+
+
+def last_step(path) -> int | None:
+    """`step` of the last complete line of a jsonl log, or None if there is none yet."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 65536))
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            return int(json.loads(line)["step"])
+        except (ValueError, KeyError, TypeError):
+            continue   # a line still being written, or one without a step
+    return None
+
+
+class StepLimit:
+    """DreamerV3's `parallel` script never reads run.steps: it trains until it is killed.
+
+    `check()` watches the env step in metrics.jsonl. Once it reaches `steps`, it waits for the next agent
+    checkpoint (at most `wait_s`) so the final model is on disk, then returns True."""
+
+    def __init__(self, logdir, steps: int, wait_s: float):
+        logdir = Path(logdir)
+        self.metrics = logdir / "metrics.jsonl"
+        self.ckpt_latest = logdir / "ckpt" / "agent" / "latest"
+        self.steps, self.wait_s = int(steps), float(wait_s)
+        self.reached_at = None
+        self.ckpt_before = None
+
+    def _ckpt(self):
+        try:
+            return self.ckpt_latest.read_text().strip()
+        except OSError:
+            return None
+
+    def check(self, now: float) -> bool:
+        if self.reached_at is None:
+            step = last_step(self.metrics)
+            if step is None or step < self.steps:
+                return False
+            self.reached_at, self.ckpt_before = now, self._ckpt()
+            print(f"[step limit] env step {step} >= run.steps {self.steps}; stopping after the next checkpoint",
+                  flush=True)
+            return False
+        ckpt = self._ckpt()
+        return (ckpt is not None and ckpt != self.ckpt_before) or now - self.reached_at >= self.wait_s
+
+
+def _interrupt_run(grace_s: float = 120.0):
+    """Do what Ctrl-C does to this run: SIGINT to this process and its children (env workers stop the
+    robot on the way out). Escalate to SIGTERM if it is still running after `grace_s`."""
+    import psutil
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        for p in psutil.Process().children(recursive=True):
+            try:
+                p.send_signal(sig)
+            except psutil.Error:
+                pass
+        os.kill(os.getpid(), sig)
+        time.sleep(grace_s)
+
+
+def watch_step_limit(logdir, steps, save_every, poll_s: float = 20.0):
+    limit = StepLimit(logdir, int(steps), wait_s=float(save_every) + 120.0)
+
+    def loop():
+        while not limit.check(time.monotonic()):
+            time.sleep(poll_s)
+        print("[step limit] stopping the run", flush=True)
+        _interrupt_run()
+
+    threading.Thread(target=loop, name="step-limit", daemon=True).start()
 
 
 def main(argv=None):
@@ -140,6 +221,7 @@ def main(argv=None):
             bind(dm.make_logger, config),
             args)
     elif config.script == "parallel":
+        watch_step_limit(config.logdir, args.steps, args.save_every)
         embodied.run.parallel.combined(
             bind(dm.make_agent, config),
             bind(dm.make_replay, config, "replay"),
