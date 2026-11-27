@@ -29,6 +29,12 @@ limits:                # hard cap on every command, auto-reset included
                        # Floor test 2026-11-25 at 0.05 m/s: stopped at 0.29-0.32 m.
   front_cone_deg: 70
 
+battery:                 # read by the Pi-side watchdog (tb3_dreamer/robot_server/watchdog.py)
+  topic: /battery_state
+  min_voltage: 11.0      # 3S LiPo; the first real Dreamer check was stopped by hand at 10.97 V
+  below_for_s: 10.0      # the voltage sags while accelerating, so it must stay low this long
+  absent_below: 5.0      # on wired power (no battery) the OpenCR reads ~0 V: ignored
+
 real:
   auto_reset:
     mode: auto           # auto | manual | none
