@@ -55,8 +55,22 @@ def load_configs():
     overlay = loader.load(OVERLAY.read_text()) or {}
     # elements.Config refuses unknown keys, so the tb3 env block must exist in defaults.
     configs["defaults"]["env"]["tb3"] = {"config": "configs/env/mock.yaml"}
+    # DreamerV3's run scripts read run.from_checkpoint_regex whenever run.from_checkpoint is set, but its
+    # configs.yaml never defines it, so starting from a checkpoint crashed. '' loads every parameter.
+    configs["defaults"]["run"].setdefault("from_checkpoint_regex", "")
     configs.update(overlay)
     return configs
+
+
+def resolve_checkpoint(path):
+    """Accept a run's logdir, its ckpt/agent directory, or one checkpoint folder; return the checkpoint folder
+    (the one holding agent.pkl) that DreamerV3's loader expects."""
+    p = Path(path)
+    for d in (p / "ckpt" / "agent", p):
+        latest = d / "latest"
+        if latest.is_file():
+            return str(d / latest.read_text().strip())
+    return str(p)
 
 
 def last_step(path) -> int | None:
@@ -155,6 +169,10 @@ def main(argv=None):
         config = config.update(configs[name])
     config = elements.Flags(config).parse(other)
     config = config.update(logdir=config.logdir.format(timestamp=elements.timestamp()))
+    if config.run.from_checkpoint:
+        ckpt = resolve_checkpoint(config.run.from_checkpoint)
+        print("Starting from checkpoint:", ckpt)
+        config = config.update({"run.from_checkpoint": ckpt})
 
     if "JOB_COMPLETION_INDEX" in os.environ:
         config = config.update(replica=int(os.environ["JOB_COMPLETION_INDEX"]))
