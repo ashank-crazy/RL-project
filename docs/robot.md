@@ -87,6 +87,44 @@ the tunnel (control_dt 100 ms), 3 ms more than direct.
 Open the tunnel only during sessions: while it is open, anyone logged in on the GPU box can connect to its port.
 `--jax.prealloc False` and one GPU keep us from taking memory the other groups on that box need.
 
+## Learning runs on the robot
+The Gazebo model to start from is `runs/20261126_dreamer_gazebo_pretrain` on the GPU box (368k steps, 97-99 %
+success in Gazebo). In Gazebo, Dreamer from scratch reached 90 % success after ~6.6k steps (about 12 min of
+driving; `docs/figures/gazebo_seeds_*`).
+
+**Before.** Charge the battery, connect it, then switch the OpenCR off and on (it finds the motors only if it
+boots on battery). Clear at least 1.5 m x 1.5 m of hard floor (not the mat), and put the robot in the middle,
+facing +x of the area. Someone stays at the OpenCR switch. Sync the Pi from the laptop:
+`git push ssh://ubuntu@192.168.0.174/home/ubuntu/DayDreamer/RL-project robot/shared-pi-bringup:refs/remotes/origin/robot/shared-pi-bringup`,
+then on the Pi `git merge --ff-only origin/robot/shared-pi-bringup`.
+
+**Session.** Steps 1-2 of "Training from the GPU box". `runs/<session>/watchdog.log` on the Pi must show
+`battery guard: stop below 11.00 V` and then `battery ... V` once a minute. Then, on the GPU box in tmux, with
+`R="TB3_REMOTE_HOST=127.0.0.1 CUDA_VISIBLE_DEVICES=0"` and `D=".venv/bin/python scripts/train_dreamer.py
+--configs tb3 tb3_real --jax.prealloc False"`, in this order:
+
+| Run | Command (after `env $R $D`) | Time |
+|---|---|---|
+| 1. Zero-shot: the Gazebo policy, no learning | `--script eval_only --run.from_checkpoint runs/20261126_dreamer_gazebo_pretrain --run.steps 800 --logdir runs/<date>_real_zeroshot` | ~5 min |
+| 2. Dreamer from scratch (the demo) | `--run.steps 10000 --logdir runs/<date>_dreamer_real_scratch` | 30-45 min |
+| 3. Fine-tune from Gazebo | `--run.from_checkpoint runs/20261126_dreamer_gazebo_pretrain --run.steps 5000 --logdir runs/<date>_dreamer_real_finetune` | 15-30 min |
+
+Each run stops itself at `--run.steps` (training runs after their next checkpoint, at most ~4 min later); Ctrl-C
+also works. Keep the robot server running between runs, so (0, 0) stays the same spot. If the battery stays
+below 11.0 V for 10 s, the watchdog stops the robot, switches the motors off and ends the session; after
+charging, start the session again and rerun the same command with the same `--logdir` to resume (checkpoints
+every 2 min). Film runs 2 and 3, the clumsy start as well as the end.
+
+Rehearsed in Gazebo on 2026-11-27 with the robot server in real mode
+(`DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml bash scripts/sim/podman_sim.sh up`, drive-back resets,
+then the same commands with `TB3_REMOTE_PORT=5556`): run 1 reached the goal in 15 of 15 episodes; run 3 loaded the
+Gazebo weights, reached the goal in 32 of 32 episodes from the first one, started training once ~1k steps were
+in the replay buffer, saved checkpoints in its own logdir and stopped itself; 115 ms per step. Rerunning run 3's
+command with the same logdir resumed it from its own checkpoint (agent and logger) and continued counting
+steps. Training (runs 2 and 3) only starts after about 1k steps (~3-4 min with resets), so the first minutes of
+run 2 are random driving. The battery cutoff was tested in the container with a fake `/battery_state` of 10.8 V:
+it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/motor_power`; the Pi does).
+
 ## Our own SD card (fallback)
 Use this only on a microSD card of our own, never on the shared robot's card. ROBOTIS ships no pre-built Humble
 image, so the setup is Ubuntu Server plus a setup script. Reflashing erases the card.
