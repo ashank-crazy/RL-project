@@ -7,6 +7,7 @@ the robot acting asynchronously.
 
 RL course project, IIIT-Delhi, Monsoon 2026. Team: Ashank, Harsh, Keerat, Sanchay.
 Design notes and conventions: [CLAUDE.md](CLAUDE.md). Real-robot checklist: [docs/robot.md](docs/robot.md).
+Results so far, with the figures for the report and the data behind them: [docs/results.md](docs/results.md).
 
 ## How it fits together
 

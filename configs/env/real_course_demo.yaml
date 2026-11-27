@@ -1,7 +1,8 @@
 # Live demo on the obstacle course: the same task as configs/env/real_course.yaml, but the goals are four fixed
 # spots, visited in order (one per episode, back to the start in between). Mark them on the floor with tape,
 # measured from the start pose (x forward, y to the robot's left):
-#   1. ( 0.55,  0.60)  between the two boxes: the straight line squeezes past both, so it must go around one
+#   1. ( 0.55,  0.60)  between the two boxes. CANNOT BE REACHED: the gap is too narrow for the 0.35 m collision
+#                      distance and going around a box leaves the bounds (docs/results.md, course_map.png). Move it.
 #   2. ( 0.80, -0.60)  ahead-right, past the box in front
 #   3. (-0.60,  0.65)  back-left, past the box on the left
 #   4. (-0.60, -0.60)  back-right, open floor

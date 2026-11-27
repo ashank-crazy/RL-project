@@ -152,12 +152,13 @@ it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/m
 | Part | Steps | Episodes | Reached goal | Steps to goal |
 |---|---|---|---|---|
 | Run 2, first battery (odometry only) | 0-10.1k | 113 | 3/15 at first, ~10/15 from ~4k steps, then stuck there (drift) | ~100-116 late on |
-| Run 2 resumed with lidar re-anchoring | 10.1k-14.6k | 65 | 63/65 (97%) | 63 |
+| Run 2 resumed with lidar re-anchoring | 10.1k-14.8k | 73 | 71/73 (97%) | median 60 |
 | Demo of the trained policy (`--run.policy_mean True`, `runs/20261127_real_demo_mean`) | - | 22 | 20/22; both misses were a person stepping in front on purpose | 48 (median 42) |
 
 Re-anchoring corrected odometry 42 times (1-3 cm, 1-3 deg each) and never rejected a match; no reset timeouts or
 stall stops. Learning took ~30 min of robot time to ~65% (drift-limited) and ~1 h 20 min in all to 97%.
-Figure: `docs/figures/real_run2.{png,pdf}` (`python scripts/plot_real_run.py`), numbers in `real_run2_summary.csv`.
+Figure: `docs/figures/real_run2.{png,pdf}` (`python scripts/plot_real_run.py`), numbers in `real_run2_summary.csv`;
+what it shows and how to use it in the report: [results.md](results.md).
 
 ### Obstacle course (after the open-area runs)
 Two cardboard boxes in a 2 m x 2 m area; the layout, and how to build it on the floor, is in
@@ -178,6 +179,12 @@ command with the same logdir and a higher `--run.steps`.
 Checked in Gazebo (2026-11-27): the lidar sees the boxes at 0.50 m (ahead) and 0.44 m (left) from the start; a
 straight-to-goal controller reaches only 15 of 30 random goals (the rest hit a box), so the course needs learning;
 with the real-mode server (drive-back resets), 21 of 21 resets got back to the start, including from next to a box.
+
+Demo rehearsal in Gazebo (2026-11-27, `gazebo_course_demo.yaml`, mean action, drive-back resets): goals 3 and 4
+reached every time; **goal 1 (0.55, 0.60) cannot be reached** (the boxes and the bounds wall it off) and goal 2
+collided every time, cutting box 1's corner. Change the goals before the real demo; see `docs/figures/course_map.png`
+and [results.md](results.md#3-obstacle-course-in-gazebo). About 7 % of random training goals fall in the same
+walled-off pocket.
 
 First real zero-shot run (2026-11-27, stand-in battery at 11.2 V, `runs/20261127_real_zeroshot` on the GPU box):
 the Gazebo policy reached the goal in 4 of 5 episodes, but zigzagged left and right the whole time and needed

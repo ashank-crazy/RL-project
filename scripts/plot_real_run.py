@@ -6,6 +6,9 @@ for the same task as a reference, and an optional demo (eval_only) run of the tr
     python scripts/plot_real_run.py --run runs/<real run> --demo runs/<eval run> --sim "runs/*_dreamer_gazebo_s*" \
         --mark 10100 "lidar re-anchoring on" --name real_run3 --title "..."
 
+Any single Dreamer run works, e.g. a Gazebo run with --run-label, --sim-label and --xlabel (docs/results.md has
+the command for the obstacle-course figure). The defaults read the copies in docs/data/runs/.
+
 Success per episode is a return above --success-return (the goal bonus is +10, a collision -10), as in
 scripts/plot_seed_sweep.py. A run resumed from its checkpoint restarts its step counter from the logger checkpoint,
 a little before its last logged episode; where the step drops, later episodes are shifted so steps keep increasing
@@ -22,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 REAL, SIM, DEMO = "#2a78d6", "#8d8b85", "#0b0b0b"
+DATA = "docs/data/runs"   # copies of the runs' scores.jsonl, config.yaml and git hash (see docs/results.md)
 TEXT, TEXT_2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 
@@ -66,12 +70,17 @@ def style(ax):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--run", default="runs/20261127_dreamer_real_scratch")
-    p.add_argument("--demo", default="runs/20261127_real_demo_mean", help="eval_only run of the trained policy")
+    p.add_argument("--run", default=f"{DATA}/20261127_dreamer_real_scratch")
+    p.add_argument("--run-label", default="real robot")
+    p.add_argument("--demo", default=f"{DATA}/20261127_real_demo_mean",
+                   help="eval_only run of the trained policy, or '' for none")
     p.add_argument("--demo-label", default="demo, mean action")
     p.add_argument("--demo-excluded", type=int, default=2,
                    help="demo failures not caused by the policy (2026-11-27: a person stepped in front on purpose)")
-    p.add_argument("--sim", default="runs/20261126_dreamer_gazebo_s*", help="Gazebo runs of the same task")
+    p.add_argument("--sim", default=f"{DATA}/20261126_dreamer_gazebo_s*", help="Gazebo runs of the same task, or ''")
+    p.add_argument("--sim-label", default="Gazebo, same task")
+    p.add_argument("--xlabel", default="environment steps on the robot (thousands); "
+                                       "1 step = 0.1 s command, ~0.12 s in practice")
     p.add_argument("--mark", nargs=2, metavar=("STEP", "LABEL"), default=None,
                    help="vertical marker; default: each resume, labelled 'lidar re-anchoring on'")
     p.add_argument("--window", type=int, default=20, help="episodes in the rolling curves")
@@ -105,9 +114,9 @@ def main():
             y[grid > s["step"][-1]] = np.nan
             curves.append(y)
         ax1.plot(grid / 1000, 100 * np.nanmean(curves, axis=0), color=SIM, linewidth=1.5,
-                 label=f"Gazebo, same task (mean of {len(sims)} seeds)")
+                 label=f"{a.sim_label} (mean of {len(sims)} seeds)")
     ax1.plot(run["step"] / 1000, 100 * rolling(run["success"], w), color=REAL, linewidth=2,
-             solid_joinstyle="round", label="real robot")
+             solid_joinstyle="round", label=a.run_label)
     ax1.set_ylim(0, 104)
     ax1.set_ylabel(f"goal reached, % of last {w} episodes", fontsize=9)
 
@@ -115,7 +124,7 @@ def main():
     s_ok = run["success"]
     ax2.scatter(run["step"][s_ok] / 1000, run["len"][s_ok], s=10, color=REAL, alpha=0.3, linewidths=0)
     ax2.plot(run["step"][s_ok] / 1000, rolling_median(run["len"][s_ok], w), color=REAL, linewidth=2,
-             label=f"real robot (median of last {w} successes)")
+             label=f"{a.run_label} (median of last {w} successes)")
     if sims:
         curves = []
         for s in sims:
@@ -123,11 +132,10 @@ def main():
             y = np.interp(grid, s["step"][ok], rolling_median(s["len"][ok], w))
             y[(grid > s["step"][-1]) | (grid < s["step"][ok][0])] = np.nan
             curves.append(y)
-        ax2.plot(grid / 1000, np.nanmean(curves, axis=0), color=SIM, linewidth=1.5, label="Gazebo, same task")
+        ax2.plot(grid / 1000, np.nanmean(curves, axis=0), color=SIM, linewidth=1.5, label=a.sim_label)
     ax2.set_ylim(0, 200)
     ax2.set_ylabel("steps to reach the goal", fontsize=9)
-    ax2.set_xlabel("environment steps on the robot (thousands); 1 step = 0.1 s command, ~0.12 s in practice",
-                   fontsize=9)
+    ax2.set_xlabel(a.xlabel, fontsize=9)
 
     marks = [(float(a.mark[0]), a.mark[1])] if a.mark else [(r, "lidar re-anchoring on") for r in run["resumes"]]
     for ax in (ax1, ax2):

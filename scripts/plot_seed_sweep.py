@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Plot a Gazebo seed sweep: Dreamer (scores.jsonl) against SAC (monitor.monitor.csv), several seeds each.
 
-    python scripts/plot_seed_sweep.py            # the 2026-11-26 sweep -> docs/figures/gazebo_seeds_*
+    python scripts/plot_seed_sweep.py            # the 2026-11-26 sweep (copies in docs/data/runs) -> docs/figures/gazebo_seeds_*
     python scripts/plot_seed_sweep.py --dreamer "runs/*_dreamer_gazebo_s*" --sac "runs/*_sac_gazebo_s*" --out figs
 
 Writes, as PNG and PDF:
@@ -158,8 +158,8 @@ def steps_figure(plt, methods, window):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--dreamer", default="runs/20261126_dreamer_gazebo_s*")
-    p.add_argument("--sac", default="runs/20261126_sac_gazebo_s*")
+    p.add_argument("--dreamer", default="docs/data/runs/20261126_dreamer_gazebo_s*")
+    p.add_argument("--sac", default="docs/data/runs/20261126_sac_gazebo_s*")
     p.add_argument("--out", default="docs/figures")
     p.add_argument("--window", type=int, default=50, help="episodes in the rolling average")
     p.add_argument("--success-return", type=float, default=5.0)

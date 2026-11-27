@@ -13,6 +13,8 @@ dist/
 
 # experiment outputs
 runs/
+# ...except the small copies of reported runs (scores, config, git hash), see docs/results.md
+!docs/data/runs/
 logdir/
 *.ckpt
 *.zip
