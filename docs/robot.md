@@ -128,6 +128,25 @@ steps. Training (runs 2 and 3) only starts after about 1k steps (~3-4 min with r
 run 2 are random driving. The battery cutoff was tested in the container with a fake `/battery_state` of 10.8 V:
 it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/motor_power`; the Pi does).
 
+### Obstacle course (after the open-area runs)
+Two cardboard boxes in a 2 m x 2 m area; the layout, and how to build it on the floor, is in
+`configs/env/course_layout.yaml` (box 1 centred 0.6 m straight ahead of the start, box 2 0.6 m to its left;
+both ~30 x 30 cm and at least 20 cm tall). The Gazebo twin is pretrained in `runs/20261127_dreamer_gazebo_course`
+on the GPU box. Same session steps as above, with `--configs tb3 tb3_real_course`:
+
+| Run | Command (after `env $R $D`, with `tb3_real_course` in place of `tb3_real`) |
+|---|---|
+| Zero-shot | `--script eval_only --run.from_checkpoint runs/20261127_dreamer_gazebo_course --run.steps 800 --logdir runs/<date>_course_zeroshot` |
+| Fine-tune | `--run.from_checkpoint runs/20261127_dreamer_gazebo_course --run.steps 6000 --logdir runs/<date>_dreamer_course_finetune` |
+| Demo (tape the 4 goals in `configs/env/real_course_demo.yaml`) | `--script eval_only --env.tb3.config configs/env/real_course_demo.yaml --run.from_checkpoint runs/<date>_dreamer_course_finetune --run.steps 2000 --logdir runs/<date>_course_demo` |
+
+For the "it adapts" demo, after fine-tuning move a box into the robot's usual path and rerun the fine-tune
+command with the same logdir and a higher `--run.steps`.
+
+Checked in Gazebo (2026-11-27): the lidar sees the boxes at 0.50 m (ahead) and 0.44 m (left) from the start; a
+straight-to-goal controller reaches only 15 of 30 random goals (the rest hit a box), so the course needs learning;
+with the real-mode server (drive-back resets), 21 of 21 resets got back to the start, including from next to a box.
+
 First real zero-shot run (2026-11-27, stand-in battery at 11.2 V, `runs/20261127_real_zeroshot` on the GPU box):
 the Gazebo policy reached the goal in 4 of 5 episodes, but zigzagged left and right the whole time and needed
 75-125 steps (~50 in Gazebo): the real motors respond with a lag that Gazebo does not have, so the policy
