@@ -4,6 +4,7 @@ import math
 import time
 
 from tb3_dreamer.robot_server.node import wrap_angle
+from tb3_dreamer.robot_server.scanmatch import ReAnchor
 
 
 class GazeboReset:
@@ -106,6 +107,25 @@ class RealReset:
         self.dt = float(cfg.get("control_dt", 0.1))
         self.front_cone = float(cfg.get("limits", {}).get("front_cone_deg", 60))
         self.stale_after = float(cfg.get("stale_s", 0.5))
+        ra = cfg.get("real", {}).get("reanchor") or {}
+        self.reanchor = ReAnchor(ra) if ra.get("enabled", False) else None
+        self.ref_scans = int(ra.get("reference_scans", 3))
+        # Gazebo tests only: add this much odometry error ([dx, dy, dyaw_deg]) after every drive-back
+        self.drift_test = (cfg.get("testing") or {}).get("drift_per_reset")
+
+    def session_started(self):
+        """Called once the sensors are up, with the robot on its start mark: keep the lidar reference."""
+        if self.reanchor is None:
+            return
+        node = self.node
+        node.stop()
+        for _ in range(self.ref_scans):
+            node.wait_new_scan(timeout=2.0)
+            scan, pose = node.scan(), node.pose()
+            if scan is not None and pose is not None:
+                self.reanchor.add_reference(scan, pose)
+        n = 0 if self.reanchor.ref is None else len(self.reanchor.ref)
+        node.get_logger().info("re-anchor: reference from %d scans at the start pose, %d points" % (self.ref_scans, n))
 
     def reset(self, start, goal):
         node = self.node
@@ -125,9 +145,41 @@ class RealReset:
             self._face(start[2], deadline)
         else:
             node.get_logger().warn("auto-reset timed out before reaching the start pose")
+        if self.drift_test:
+            p = node.pose()
+            dx, dy, dyaw = self.drift_test
+            node.set_pose((p[0] + dx, p[1] + dy, p[2] + math.radians(dyaw)))
+        if self.reanchor is not None and self.reanchor.ref is not None:
+            self._reanchor(start, deadline)
         node.stop()
         node.sleep(0.3)
         return node.observe(self.stale_after)
+
+    def _reanchor(self, start, deadline):
+        """Match the lidar against the start reference; if odometry has drifted, correct it and drive home again."""
+        node = self.node
+        log = node.get_logger()
+        for attempt in range(2):
+            node.stop()
+            node.sleep(0.3)
+            node.wait_new_scan(timeout=1.0)
+            scan, odom = node.scan(), node.pose()
+            if scan is None or odom is None:
+                return
+            est = self.reanchor.estimate(scan, odom)
+            if not est["ok"]:
+                log.warn("re-anchor skipped: %s; keeping odometry" % est["reason"])
+                return
+            if not est["apply"]:
+                return
+            dx, dy, dyaw = est["correction"]
+            node.set_pose(est["pose"])
+            log.info("re-anchored: odometry was off by (%+.3f, %+.3f) m, %+.1f deg (%.0f%% inliers, %.3f m)"
+                     % (dx, dy, math.degrees(dyaw), 100 * est["frac"], est["resid"]))
+            if time.monotonic() > deadline or not self._go_to(start[0], start[1], deadline):
+                log.warn("re-anchor: could not drive back to the corrected start pose")
+                return
+            self._face(start[2], deadline)
 
     # ----- behaviours ---------------------------------------------------
     def _backup(self):

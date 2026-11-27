@@ -40,6 +40,8 @@ class RobotServer:
         log.info("waiting up to %.0fs for scan + pose..." % wait)
         if not self.node.wait_for_data(wait):
             log.warn("no scan/pose received yet; serving anyway (observations will be marked stale)")
+        elif hasattr(self.resetter, "session_started"):
+            self.resetter.session_started()   # e.g. the real reset's lidar reference at the start pose
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((self.host, self.port))

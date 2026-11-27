@@ -24,12 +24,7 @@ def wrap_angle(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
-def relative_pose(origin, pose):
-    """`pose` expressed in the frame of `origin`; both are (x, y, yaw) in the same frame."""
-    ox, oy, oyaw = origin
-    dx, dy = pose[0] - ox, pose[1] - oy
-    c, s = math.cos(oyaw), math.sin(oyaw)
-    return (c * dx + s * dy, -s * dx + c * dy, wrap_angle(pose[2] - oyaw))
+from tb3_dreamer.robot_server.scanmatch import origin_for, relative_pose  # noqa: E402  (pure math, no ROS)
 
 
 _POSE_TYPES = {
@@ -50,6 +45,7 @@ class RobotNode(Node):
         self._lock = threading.Lock()
         self._scan = None       # dict(ranges, angle_min, angle_inc, t)
         self._pose = None       # (x, y, yaw, t)
+        self._raw = None        # last pose in the raw odometry frame, for re-anchoring
         self._odom_vel = (0.0, 0.0)
         self._pose_from_topic = bool(topics.get("pose"))
         # "session_start": poses are relative to where the robot was when the server started, so the task's
@@ -102,6 +98,7 @@ class RobotNode(Node):
 
     def _set_pose(self, x, y, yaw):
         """Store a pose from the raw frame, relative to the session origin if configured. Caller holds the lock."""
+        self._raw = (x, y, yaw)
         if self._origin_mode == "session_start":
             if self._origin is None:
                 self._origin = (x, y, yaw)
@@ -196,6 +193,17 @@ class RobotNode(Node):
     def pose(self):
         with self._lock:
             return None if self._pose is None else self._pose[:3]
+
+    def set_pose(self, true_pose):
+        """Re-anchor (pose_origin: session_start only): move the session origin so that the current pose reads
+        `true_pose` from now on, e.g. where lidar scan matching says the robot is."""
+        with self._lock:
+            if self._origin_mode != "session_start" or getattr(self, "_raw", None) is None:
+                return False
+            self._origin = origin_for(self._raw, true_pose)
+            x, y, yaw = relative_pose(self._origin, self._raw)
+            self._pose = (x, y, yaw, self.now())
+        return True
 
     def scan(self):
         with self._lock:

@@ -43,6 +43,23 @@ battery:                 # read by the Pi-side watchdog (tb3_dreamer/robot_serve
   absent_below: 5.0      # on wired power (no battery) the OpenCR reads ~0 V: ignored
 
 real:
+  reanchor:              # lidar scan matching against the start pose (tb3_dreamer/robot_server/scanmatch.py)
+    enabled: true        # 2026-11-27: after ~25 min of drive-back resets, odometry drift moved the training area
+                         # toward real objects. When the session starts, the scans at the start pose become the
+                         # reference; after each drive-back the scan is matched against it and, if odometry is off
+                         # by more than min_correction, the pose is corrected and the robot drives home again.
+                         # Start every session with the robot on its start mark, nothing moving nearby.
+    reference_scans: 3
+    lidar_x: -0.064      # lidar position ahead of the robot centre, m (TurtleBot3 Waffle Pi: 6.4 cm behind)
+    min_range: 0.25
+    max_range: 6.0
+    min_points: 40
+    min_inlier_frac: 0.5 # of the scan's points within 0.1 m of the reference after the fit
+    max_residual: 0.05   # m, mean distance of those points
+    max_correction_m: 0.6
+    max_correction_deg: 30
+    min_correction_m: 0.02
+    min_correction_deg: 1.5
   auto_reset:
     mode: auto           # auto | manual | none
     v_cruise: 0.12
