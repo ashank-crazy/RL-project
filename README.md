@@ -98,9 +98,16 @@ train ratio.
 Seed sweeps run one container per sweep and stop it at the end (`runs/<date>_<method>_gazebo_s<seed>/`):
 ```bash
 tmux new -d -s dd-sweep-dreamer "CUDA_VISIBLE_DEVICES=0 bash scripts/sim/seed_sweep.sh dreamer 30000 0 1 2"
-tmux new -d -s dd-sweep-sac "DD_SIM_NAME=dd-sim2 DD_SIM_PORT=5557 DD_SIM_DOMAIN=48 CUDA_VISIBLE_DEVICES=0 \
+tmux new -d -s dd-sweep-sac "DD_SIM_NAME=dd-sim2 DD_SIM_PORT=5557 DD_SIM_DOMAIN=48 CUDA_VISIBLE_DEVICES= \
   bash scripts/sim/seed_sweep.sh sac 50000 0 1 2"
+python scripts/plot_seed_sweep.py --dreamer "runs/*_dreamer_gazebo_s*" --sac "runs/*_sac_gazebo_s*"   # figures
 ```
+SAC runs on the CPU there (`CUDA_VISIBLE_DEVICES=`): with the GPUs busy with other jobs, an action took 12 ms
+and an update 36 ms on the GPU, against 0.2 ms and 12 ms on 4 CPU threads.
+
+Result of the 2026-11-26 sweep (3 seeds each, `docs/figures/gazebo_seeds_*`): Dreamer first reaches 90 % success
+(50-episode window) after 6.6k ± 0.2k env steps, SAC after 22.3k ± 5.2k (2.9-4.2x per seed); both then stay
+at ~98.5 %.
 
 ## Real robot
 
