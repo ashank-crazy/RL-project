@@ -94,7 +94,9 @@ driving; `docs/figures/gazebo_seeds_*`).
 
 **Before.** Charge the battery, connect it, then switch the OpenCR off and on (it finds the motors only if it
 boots on battery). Clear at least 1.5 m x 1.5 m of hard floor (not the mat), and put the robot in the middle,
-facing +x of the area. Someone stays at the OpenCR switch. Sync the Pi from the laptop:
+facing +x of the area. Mark that start pose (position and heading) with tape: every session must start with the
+robot on it, because the robot server takes its lidar reference there (see "Odometry drift" below). Someone stays
+at the OpenCR switch. Sync the Pi from the laptop:
 `git push ssh://ubuntu@192.168.0.174/home/ubuntu/DayDreamer/RL-project robot/shared-pi-bringup:refs/remotes/origin/robot/shared-pi-bringup`,
 then on the Pi `git merge --ff-only origin/robot/shared-pi-bringup`.
 
@@ -118,6 +120,24 @@ below 11.0 V for 10 s, the watchdog stops the robot, switches the motors off and
 charging, start the session again and rerun the same command with the same `--logdir` to resume (checkpoints
 every 2 min). Film runs 2 and 3, the clumsy start as well as the end.
 
+**Odometry drift.** Wheel odometry drifts. In run 2 on 2026-11-27, after ~25 min of drive-back resets the robot's
+start had moved on the floor, the training area slid toward real objects, collisions went from ~2 in 32 episodes
+to ~32 in the next 81 and success stalled at ~65%. The robot server now re-anchors (`real.reanchor` in
+`configs/robot_server/real.yaml`): when the session starts it keeps three lidar scans at the start pose as a
+reference, and after every drive-back it matches the scan against them; if odometry is off by more than 2 cm or
+1.5 deg it corrects the pose and drives home again (`re-anchored: odometry was off by ...` in the server log;
+`re-anchor skipped: ...` means the match was not trusted). So: start each session with the robot on its tape
+mark and nobody moving within a couple of metres for the first seconds, and keep furniture where it was. In
+Gazebo with 5 cm / 3 cm / 2 deg of odometry error added per reset, the robot's true position after a reset grew
+to 25 cm off within 6 resets without re-anchoring and stayed within the reset's own 6 cm tolerance with it.
+
+**Zigzag.** DreamerV3 samples every action from its policy (also in eval_only), and nothing penalises wiggling,
+so the robot zigzags towards goals while learning; the drive-back resets are scripted and run straight. For a
+demo of a trained policy, add `--run.policy_mean True` to an `--script eval_only` command: it acts with the
+policy's mean action instead of a sample. In Gazebo with the open-area model it reached 21 of 21 goals in 53.6
+steps on average, against 19 of 19 in 60.3 steps with sampling (Gazebo's ideal motors hide most of the zigzag;
+expect a bigger difference on the robot).
+
 Rehearsed in Gazebo on 2026-11-27 with the robot server in real mode
 (`DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml bash scripts/sim/podman_sim.sh up`, drive-back resets,
 then the same commands with `TB3_REMOTE_PORT=5556`): run 1 reached the goal in 15 of 15 episodes; run 3 loaded the
@@ -138,7 +158,7 @@ on the GPU box. Same session steps as above, with `--configs tb3 tb3_real_course
 |---|---|
 | Zero-shot | `--script eval_only --run.from_checkpoint runs/20261127_dreamer_gazebo_course --run.steps 800 --logdir runs/<date>_course_zeroshot` |
 | Fine-tune | `--run.from_checkpoint runs/20261127_dreamer_gazebo_course --run.steps 6000 --logdir runs/<date>_dreamer_course_finetune` |
-| Demo (tape the 4 goals in `configs/env/real_course_demo.yaml`) | `--script eval_only --env.tb3.config configs/env/real_course_demo.yaml --run.from_checkpoint runs/<date>_dreamer_course_finetune --run.steps 2000 --logdir runs/<date>_course_demo` |
+| Demo (tape the 4 goals in `configs/env/real_course_demo.yaml`) | `--script eval_only --run.policy_mean True --env.tb3.config configs/env/real_course_demo.yaml --run.from_checkpoint runs/<date>_dreamer_course_finetune --run.steps 2000 --logdir runs/<date>_course_demo` |
 
 For the "it adapts" demo, after fine-tuning move a box into the robot's usual path and rerun the fine-tune
 command with the same logdir and a higher `--run.steps`.
