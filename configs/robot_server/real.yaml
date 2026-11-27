@@ -65,7 +65,11 @@ real:
     v_cruise: 0.12
     w_turn: 0.8
     k_heading: 1.5
-    pos_tol: 0.06        # m; 0.10 landed ~9 cm / ~6 deg off on the hard floor (2026-11-25)
+    pos_tol: 0.03        # m; 0.10 landed ~9 cm / ~6 deg off on the hard floor (2026-11-25). 0.06 broke the course
+                         # (2026-11-28, Gazebo): the start is 0.45 m from both boxes and the lidar 6.4 cm behind the
+                         # centre, so turning on the spot clears box 1 by only 3.6 cm; stopping 4 cm towards it made
+                         # every episode a lidar "collision" within ~40 steps, and later resets didn't move it
+                         # because it was within tolerance. Watch for slow or circling resets on the robot.
     yaw_tol: 0.08        # rad (~4.6 deg); not yet tested on the robot, watch for slow or circling resets
     timeout_s: 45.0
     backup_dist: 0.30    # back up first if something is closer than this in front

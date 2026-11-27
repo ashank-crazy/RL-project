@@ -67,6 +67,25 @@ def sample_training_goals(task, n, rng, path_check):
     return np.array(out)
 
 
+def tally(res):
+    """(reached, failure kinds, steps of the successes) of one goal's [(outcome, steps), ...]."""
+    return (sum(1 for kind, _ in res if kind == "reached"), sorted({kind for kind, _ in res if kind != "reached"}),
+            [s for kind, s in res if kind == "reached"])
+
+
+def describe(res):
+    """Colour, marker and a short text for one goal's outcomes."""
+    n_ok, kinds, steps = tally(res)
+    counts = ", ".join(f"{kind} {sum(1 for k2, _ in res if k2 == kind)}/{len(res)}" for kind in kinds)
+    if not res:
+        return TEXT_2, "o", "not run"
+    if n_ok == len(res):
+        return GOOD, "o", f"reached {n_ok}/{len(res)}, {np.median(steps):.0f} steps"
+    if n_ok == 0:
+        return CRITICAL, "X", counts
+    return SERIOUS, "o", f"reached {n_ok}/{len(res)}, " + counts
+
+
 def demo_outcomes(run, sequence, max_steps, success_return):
     """Per demo goal: list of (outcome, steps). Episode i of an eval_only run with goal.sequence went to goal i % n."""
     rows = [json.loads(line) for line in open(Path(run) / "scores.jsonl")]
@@ -89,7 +108,11 @@ def main():
     p.add_argument("--config", default="configs/env/gazebo_course_demo.yaml", help="env config with goal.sequence")
     p.add_argument("--goals", nargs="+", default=None, metavar="X,Y", help="demo goals instead of goal.sequence")
     p.add_argument("--demo", default="docs/data/runs/20261128_course_demo_rehearsal2", help="eval_only run, or ''")
-    p.add_argument("--demo-label", default="Gazebo rehearsal, mean action")
+    p.add_argument("--demo-label", default="Gazebo rehearsal")
+    p.add_argument("--demo-short", default="mean action", help="its name on the per-goal lines with --compare")
+    p.add_argument("--compare", default="docs/data/runs/20261128_course_demo_sampled",
+                   help="a second eval_only run on the same goals, or ''")
+    p.add_argument("--compare-short", default="sampled")
     p.add_argument("--margin", type=float, default=None, help="clearance from the boxes (default task.collision_dist)")
     p.add_argument("--samples", type=int, default=20000, help="training goals drawn for the unreachable share")
     p.add_argument("--success-return", type=float, default=5.0)
@@ -118,6 +141,9 @@ def main():
 
     outcomes = demo_outcomes(a.demo, seq, int(task["max_steps"]), a.success_return) \
         if a.demo and Path(a.demo, "scores.jsonl").exists() else None
+    compare = demo_outcomes(a.compare, seq, int(task["max_steps"]), a.success_return) \
+        if a.compare and Path(a.compare, "scores.jsonl").exists() else None
+    step = 0.105 if compare is None else 0.125   # figure height per goal in the right margin
 
     matplotlib.rcParams["hatch.color"] = BLOCKED
     fig, ax = plt.subplots(figsize=(7.2, 5.7))
@@ -146,34 +172,30 @@ def main():
     for k, g in enumerate(seq):
         reach = rmap.reachable(g[0], g[1], radius)
         res = outcomes[k] if outcomes else []
-        n_ok = sum(1 for kind, _ in res if kind == "reached")
-        kinds = sorted({kind for kind, _ in res if kind != "reached"})
-        counts = ", ".join(f"{kind} {sum(1 for k2, _ in res if k2 == kind)}/{len(res)}" for kind in kinds)
-        steps = [s for kind, s in res if kind == "reached"]
-        if not res:
-            color, marker, line = TEXT_2, "o", "not run"
-        elif n_ok == len(res):
-            color, marker, line = GOOD, "o", f"reached {n_ok}/{len(res)}, {np.median(steps):.0f} steps"
-        elif n_ok == 0:
-            color, marker, line = CRITICAL, "X", counts
-        else:
-            color, marker, line = SERIOUS, "o", f"reached {n_ok}/{len(res)}, " + counts
+        n_ok, kinds, steps = tally(res)
+        color, marker, line = describe(res)
+        if compare is not None:
+            line = f"{a.demo_short}: {line}\n{a.compare_short}: {describe(compare[k])[2]}"
         ax.add_patch(plt.Circle(g, radius, facecolor="none", edgecolor=color, linewidth=1.0, linestyle=(0, (2, 2)),
                                 zorder=5))
         ax.plot([g[0]], [g[1]], marker=marker, color=color, markersize=9, markeredgecolor=SURFACE,
                 markeredgewidth=1.5, zorder=6)
         ax.text(g[0], g[1] + 0.035, str(k + 1), fontsize=8.5, color=TEXT, ha="center", va="bottom",
                 fontweight="bold", zorder=7)
-        rows.append([k + 1, g[0], g[1], "yes" if reach else "no", len(res), n_ok, " ".join(kinds),
-                     f"{np.median(steps):.0f}" if steps else ""])
+        row = [k + 1, g[0], g[1], "yes" if reach else "no", len(res), n_ok, " ".join(kinds),
+               f"{np.median(steps):.0f}" if steps else ""]
+        if compare is not None:
+            c_ok, c_kinds, c_steps = tally(compare[k])
+            row += [len(compare[k]), c_ok, " ".join(c_kinds), f"{np.median(c_steps):.0f}" if c_steps else ""]
+        rows.append(row)
         # the per-goal line in the right margin
-        y0 = 0.84 - 0.105 * k
+        y0 = 0.84 - step * k
         fig.text(0.65, y0, f"goal {k + 1}  ({g[0]:+.2f}, {g[1]:+.2f})", fontsize=8.5, color=TEXT, fontweight="bold",
                  va="top")
         fig.text(0.65, y0 - 0.032, ("reachable" if reach else "can't be reached: walled off") + "\n" + line,
                  fontsize=8.2, color=TEXT_2, va="top", linespacing=1.3)
 
-    y_key = 0.84 - 0.105 * max(len(seq), 1) - 0.02
+    y_key = 0.84 - step * max(len(seq), 1) - 0.02
     for i, (patch, label) in enumerate([
             (dict(facecolor=BOX), "cardboard box (30 x 30 cm)"),
             (dict(facecolor=KEEP_OUT), f"closer than {margin:.2f} m to a box:\nthe lidar would end the episode"),
@@ -194,10 +216,10 @@ def main():
         side.set_visible(False)
 
     title = "Obstacle course: where the robot can go, and the demo goals"
-    sub = (f"{share[False]:.1%} of the goals the training sampler drew were walled off; it now skips them "
-           f"({share[True]:.1%} left).\n"
-           + (f"{a.demo_label}: {sum(len(r) for r in outcomes)} episodes, the {len(seq)} goals in turn."
-              if outcomes else ""))
+    sub = (f"{share[False]:.1%} of the goals the training sampler drew were walled off; it now skips them"
+           + (f" ({share[True]:.1%} left).\n" if share[True] > 0 else ".\n")
+           + (f"{a.demo_label}: {sum(len(r) for r in outcomes)} episodes, the {len(seq)} goals in turn"
+              + (f"; colours: {a.demo_short}" if compare is not None else "") + "." if outcomes else ""))
     fig.text(0.012, 0.975, title, ha="left", va="top", fontsize=11.5, color=TEXT, fontweight="bold")
     fig.text(0.012, 0.935, sub, ha="left", va="top", fontsize=8.8, color=TEXT_2)
 
@@ -208,7 +230,10 @@ def main():
     plt.close(fig)
     with open(out / f"{a.name}_summary.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["goal", "x", "y", "reachable", "episodes", "reached", "failures", "median_steps_to_goal"])
+        head = ["goal", "x", "y", "reachable", "episodes", "reached", "failures", "median_steps_to_goal"]
+        if compare is not None:
+            head += [f"{a.compare_short}_{h}" for h in head[4:]]
+        w.writerow(head)
         w.writerows(rows)
         w.writerow([])
         w.writerow(["training goals that can't be reached, no path check", f"{share[False]:.4f}",
