@@ -16,7 +16,10 @@ control:
 obs:
   lidar_bins: 36
   lidar_max_range: 3.5
-  lidar_min_range: 0.12
+  lidar_min_range: 0.22  # ignore closer returns. The LDS-02 is unreliable under ~0.16 m, and the lab robot shows a
+                         # flickering return at its own right edge (-82..-85 deg, 0.15-0.20 m, ~1 scan in 10, even
+                         # with nothing there; 2026-11-27) that would end episodes as random "collisions". Anything
+                         # this close touches the robot; real obstacles end the episode at collision_dist 0.35 first.
   goal_dist_norm: 4.0
 
 task:
