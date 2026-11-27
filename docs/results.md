@@ -29,7 +29,7 @@ Everything we have measured so far, the figures for the report, and what each on
 | Real robot, Dreamer from scratch | 50 % over the first 10.1k steps (limited by odometry drift); then **97 % (71 of 73)** with lidar re-anchoring; 14.8k steps in all | `real_run2` |
 | Real robot, the trained policy acting with its mean action | **20 of 20 goals** (2 more were blocked by a person on purpose); median 42 steps, against 68 while training | `real_run2` |
 | Gazebo, obstacle course | 90 % at 34k steps (open area: 6.6k); 90.4 % over the last 50k steps, an estimated 97 % of the goals that can be reached | `gazebo_course`, `course_map` |
-| Gazebo rehearsal of the course demo | goals 3 and 4 reached 7 of 7 times; goal 1 can't be reached at all; goal 2 collided 4 of 4 | `course_map` |
+| Gazebo rehearsal of the course demo | first try: goal 1 can't be reached and goal 2 collided 4 of 4; after the fixes, **17 of 18** goals with the mean action and **16 of 16** sampled | `course_map` |
 
 ## 1. Gazebo, open area: Dreamer against SAC
 
@@ -133,48 +133,78 @@ Odometry drift is one of the known risks in our plan (CLAUDE.md, "Known risks") 
 - **Steps to goal are not comparable with the open area:** these goals are farther away (up to ±0.8 m) and need detours.
 
 **Most of the remaining failures are goals that can't be reached.**
-- 6.8 % of the goals the training sampler draws are in a pocket that the boxes and the area's edges wall off (next section). No policy can reach those.
+- 6.8 % of the goals the training sampler drew were in a pocket that the boxes and the area's edges wall off (next section). No policy can reach those.
 - If all of them failed, the policy reaches about 97 % of the goals that can be reached (90.4 / 93.2). This is an estimate: the logs don't record each episode's goal.
+- Since 2026-11-28 the sampler skips walled-off goals (`task.goal.require_path`, see below). This model was trained before that.
 
-### Where the robot can go, and the demo rehearsal (`20261127_course_demo_rehearsal`)
+### Where the robot can go, and the demo rehearsals
 
 ![course map](figures/course_map.png)
 
 **Figure:** `course_map`, a top view of the course, drawn by `scripts/plot_course.py`.
 - **Light grey:** everywhere within 0.35 m of a box. The lidar would end the episode there.
 - **Hatched:** free floor that the robot can't get to from the start without a collision.
-- **Numbered goals:** the four demo goals of `configs/env/gazebo_course_demo.yaml`, coloured by how the rehearsal did on them.
+- **Numbered goals:** the four demo goals of `configs/env/gazebo_course_demo.yaml`. Colours show the mean-action run; the text gives both runs.
+- `course_map_rehearsal1` is the same map for the first rehearsal, with the old goal 1.
 
-**The rehearsal.** It ran like the real demo will:
-- the course model with its mean action;
+**How the rehearsals ran.** As the real demo will:
+- the course model, with no learning;
 - the robot server in real mode, so the robot drives back to the start after each episode, with re-anchoring;
 - the start heading fixed;
-- 15 episodes, the four goals in turn.
+- the four goals in turn.
 
-Gazebo with the mean action is deterministic, so each goal got the same path every time.
+Gazebo with the mean action is close to deterministic, so a goal tends to fail or succeed every time.
 
-| Goal | Can be reached | Rehearsal | Steps to goal |
-|---|---|---|---|
-| 1 (0.55, 0.60), between the boxes | **no** | timed out 3, collided 1 | - |
-| 2 (0.80, -0.60), past box 1 on the right | yes | collided 4 of 4, at about step 55 | - |
-| 3 (-0.60, 0.65), past box 2 on the left | yes | reached 4 of 4 | median 132 |
-| 4 (-0.60, -0.60), open floor behind | yes | reached 3 of 3 | median 123 |
+**Rehearsal 2, the result** (2026-11-28, `20261128_course_demo_rehearsal2` and `20261128_course_demo_sampled`): after the three fixes listed below.
 
-All 15 drive-back resets reached the start. Re-anchoring took its reference (537 lidar points) and found nothing to correct: Gazebo's odometry doesn't drift.
+| Goal | Mean action | Sampled actions |
+|---|---|---|
+| 1 (0.00, -0.75), open floor to the right | 5 of 5, median 127 steps | 4 of 4, median 140 |
+| 2 (0.80, -0.60), past box 1 on the right | 5 of 5, median 167 | 4 of 4, median 184 |
+| 3 (-0.60, 0.65), past box 2 on the left | 3 of 4 (1 collision at step 48) | 4 of 4, median 132 |
+| 4 (-0.60, -0.60), open floor behind | 4 of 4, median 120 | 4 of 4, median 136 |
+| **All** | **17 of 18** | **16 of 16** |
 
-**Why goal 1 can't be reached.**
+- **Resets:** all 36 drive-back resets reached the start, and the control loop held 9.2 steps/s.
+- **Mean against sampled:** the mean action takes 5-12 % fewer steps. Gazebo hides most of the zigzag; on the robot the difference was bigger (median 42 against 68 steps, section 2).
+- **The one miss** looks like the start-position problem below: a collision at step 48, while turning on the spot at the start.
+
+**Rehearsal 1, and what it found** (2026-11-27, `20261127_course_demo_rehearsal`, `course_map_rehearsal1`). Mean action, 15 episodes:
+- old goal 1 (0.55, 0.60): never reached (timed out 3, collided 1);
+- goal 2: collided 4 of 4, at about step 55;
+- goals 3 and 4: reached 7 of 7.
+
+**Fix 1: old goal 1 can't be reached by any policy.**
 - **Between the boxes:** the gap between their corners is 0.42 m, but the lidar must stay 0.35 m from both, which needs 0.70 m.
 - **Around either box:** going round leaves the ±1.0 m bounds.
-- **Lidar offset:** the result holds even if we credit the lidar's 6.4 cm offset behind the robot's centre (`--margin 0.286`).
-- **Where the plan went wrong:** it assumed the robot could go around one box, and the goal sampler only checks that goals are 0.4 m from the boxes, not that a path exists.
+- **Lidar offset:** this holds even if we credit the lidar's 6.4 cm offset behind the robot's centre (`--margin 0.286`).
+- **Where the plan went wrong:** it assumed the robot could go round one box. The goal sampler only checked that goals were 0.4 m from the boxes, not that a path exists.
+- **The fix:**
+  - The goal moved to (0.00, -0.75), on open floor to the right.
+  - `tb3_dreamer/env/reach.py` flood-fills the free space from the start.
+  - With `task.goal.require_path` (on for the course, keeping 0.40 m from the boxes), the sampler skips goals outside that space.
+  - A demo goal sequence now warns if a goal can't be reached.
 
-**Goal 2.** Goal 2 can be reached through the lane under box 1 (y ≤ -0.5). The straight line, though, passes 15 cm from the box's corner, and the policy cuts that corner.
+**Fix 2: the drive-back reset must stop within 3 cm of the start, not 6 cm.** The first try at rehearsal 2 (`20261128_course_demo_*_postol006`) found this.
+- **What happened.** After goal 2 succeeded, the robot drove back from behind box 1 and stopped 4 cm towards that box: within the old 6 cm tolerance.
+- **Why that breaks the course.** The start is 0.45 m from both boxes, and the lidar sits 6.4 cm behind the centre. So from exactly (0, 0), turning on the spot clears box 1 by only 3.6 cm.
+- **The effect.**
+  - From 4 cm closer, the policy's turn toward the next goal read 0.34 m on the lidar, which counts as a collision.
+  - The next resets left the robot where it was, because it was already within tolerance.
+  - So almost every following episode ended within about 40 steps: 6 of 39 and 3 of 35 reached.
+- **How we checked it.** Odometry matched Gazebo's true pose throughout. With `pos_tol: 0.03` in `configs/robot_server/real.yaml`, the same sequence went 6 of 6, then 17 of 18 in the full rehearsal.
+- **Why it matters on the robot.** This would have hit the real robot too, in both the demo and fine-tuning on the course. Training in Gazebo used exact teleport resets, so the policy never started off the mark.
+
+**Goal 2 now works.** In rehearsal 1 it always followed the old goal 1's time-out, and so a reset after a 300-step wander. Since the fixes it is reached every time.
 
 **What it means for the demo.**
-1. Goal 1 has to move.
-2. Goal 2 needs work: fine-tuning on the course, or a test with sampled actions to see whether only the mean action fails there.
-3. Goals 3 and 4 are ready. They show the detour around box 2 well: about 125-130 steps each, roughly 15 s on the robot.
-4. The sampler should drop walled-off goals. That removes about 7 % of wasted episodes, which matters more on the robot than in Gazebo.
+1. All four goals work in Gazebo: 33 of 34 episodes over both runs. They take 120-185 steps, about 15-22 s each on the robot.
+2. **The start is tight.** Turning on the spot clears box 1 by only a few centimetres. On the floor:
+   - tape the start mark carefully;
+   - check that the robot comes back to it within about 3 cm;
+   - if resets struggle on the real floor, moving both boxes 5 cm further out (centres at 0.65 m) gives real slack.
+3. **The way back from goal 2 is tight too.** The drive-back passes within 0.18 m of box 1's corner, measured from the lidar; the body clears it by only a few centimetres. Watch it on the robot; the reset turns away only from obstacles straight ahead.
+4. **Policy.** The course model was trained with walled-off goals and exact starts. Fine-tuning it on the robot, with the new sampler and real drive-back resets, is the next step in any case.
 
 ## 4. All archived runs
 
@@ -190,7 +220,10 @@ All 15 drive-back resets reached the start. Re-anchoring took its reference (537
 | `20261127_real_demo_mean` | real robot, demo with the mean action | 22 | 1.0k | 20 of 20 genuine | e9cedbb |
 | `20261127_policymean_test_{mean,sampled}` | Gazebo, mean against sampled action | 21 / 19 | 1.1k each | all reached; 53.6 / 60.3 steps | 33c2cde |
 | `20261127_dreamer_gazebo_course` | Gazebo obstacle course | 948 | 103k | 90 % at 34k | 2983ddb |
-| `20261127_course_demo_rehearsal` | Gazebo course demo, mean action | 15 | 2.3k | goals 3, 4 yes; 1, 2 no | dcf9177 + random_yaw false |
+| `20261127_course_demo_rehearsal` | Gazebo course demo, rehearsal 1, mean action | 15 | 2.3k | goals 3, 4 yes; 1, 2 no | dcf9177 + random_yaw false |
+| `20261128_course_demo_{rehearsal2,sampled}_postol006` | rehearsal 2 before the reset fix (6 cm tolerance) | 39 / 35 | 2.4k each | 6 / 3 reached | 507a7e5 |
+| `20261128_course_demo_rehearsal2` | Gazebo course demo, rehearsal 2, mean action | 18 | 2.4k | 17 of 18 | 479b64a |
+| `20261128_course_demo_sampled` | the same, sampled actions | 16 | 2.4k | 16 of 16 | 479b64a |
 
 ## 5. Rebuilding the figures
 
@@ -199,7 +232,9 @@ From a fresh clone, with numpy and matplotlib (the `.venv` from `scripts/setup_g
 ```bash
 python scripts/plot_seed_sweep.py     # gazebo_seeds_{success,steps,return} + gazebo_seeds_summary.csv
 python scripts/plot_real_run.py       # real_run2 + real_run2_summary.csv
-python scripts/plot_course.py         # course_map + course_map_summary.csv
+python scripts/plot_course.py         # course_map + course_map_summary.csv (rehearsal 2, mean and sampled)
+python scripts/plot_course.py --demo docs/data/runs/20261127_course_demo_rehearsal --compare "" \
+    --goals 0.55,0.60 0.80,-0.60 -0.60,0.65 -0.60,-0.60 --name course_map_rehearsal1   # rehearsal 1
 python scripts/plot_real_run.py --run docs/data/runs/20261127_dreamer_gazebo_course --run-label "Gazebo obstacle course" \
     --demo "" --sim "docs/data/runs/20261126_dreamer_gazebo_s*" --sim-label "Gazebo open area, no boxes" --window 50 \
     --xlabel "environment steps in Gazebo (thousands); 1 step = 0.1 s" --name gazebo_course \

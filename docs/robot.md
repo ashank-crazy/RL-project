@@ -180,11 +180,22 @@ Checked in Gazebo (2026-11-27): the lidar sees the boxes at 0.50 m (ahead) and 0
 straight-to-goal controller reaches only 15 of 30 random goals (the rest hit a box), so the course needs learning;
 with the real-mode server (drive-back resets), 21 of 21 resets got back to the start, including from next to a box.
 
-Demo rehearsal in Gazebo (2026-11-27, `gazebo_course_demo.yaml`, mean action, drive-back resets): goals 3 and 4
-reached every time; **goal 1 (0.55, 0.60) cannot be reached** (the boxes and the bounds wall it off) and goal 2
-collided every time, cutting box 1's corner. Change the goals before the real demo; see `docs/figures/course_map.png`
-and [results.md](results.md#3-obstacle-course-in-gazebo). About 7 % of random training goals fall in the same
-walled-off pocket.
+Demo rehearsals in Gazebo (`gazebo_course_demo.yaml`, drive-back resets; details in
+[results.md](results.md#3-obstacle-course-in-gazebo), map in `docs/figures/course_map.png`):
+- **Rehearsal 1** (2026-11-27) showed that the old goal 1 (0.55, 0.60) can't be reached: the boxes and the bounds
+  wall it off. It is now (0.00, -0.75), and random course goals in that pocket are skipped (`task.goal.require_path`).
+- **Rehearsal 2** (2026-11-28) reached 17 of 18 goals with the mean action and 16 of 16 with sampled actions. That
+  was only after the reset tolerance went from 6 cm to 3 cm (`auto_reset.pos_tol`).
+
+**The start is tight on the course.** Tape it carefully and check that the robot returns to it within ~3 cm.
+- **Why:** the start is 0.45 m from both boxes and the lidar sits 6.4 cm behind the centre, so turning on the spot
+  clears box 1 by only 3.6 cm.
+- **What happened at 6 cm:** a reset that stopped 4 cm towards box 1 turned every later episode into a lidar
+  "collision" within ~40 steps.
+- **On the floor:** if the robot can't get back within 3 cm, move both boxes out to 0.65 m.
+- **The way back from goal 2** passes within ~0.18 m of box 1's corner (lidar distance), so watch that reset.
+- **Sync the Pi before the next session**, since the reset tolerance lives in `configs/robot_server/real.yaml` and
+  the Pi still has 6 cm.
 
 First real zero-shot run (2026-11-27, stand-in battery at 11.2 V, `runs/20261127_real_zeroshot` on the GPU box):
 the Gazebo policy reached the goal in 4 of 5 episodes, but zigzagged left and right the whole time and needed
