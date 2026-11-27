@@ -157,6 +157,7 @@ it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/m
 
 Re-anchoring corrected odometry 42 times (1-3 cm, 1-3 deg each) and never rejected a match; no reset timeouts or
 stall stops. Learning took ~30 min of robot time to ~65% (drift-limited) and ~1 h 20 min in all to 97%.
+Figure: `docs/figures/real_run2.{png,pdf}` (`python scripts/plot_real_run.py`), numbers in `real_run2_summary.csv`.
 
 ### Obstacle course (after the open-area runs)
 Two cardboard boxes in a 2 m x 2 m area; the layout, and how to build it on the floor, is in
