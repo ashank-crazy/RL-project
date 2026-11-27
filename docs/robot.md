@@ -148,11 +148,22 @@ steps. Training (runs 2 and 3) only starts after about 1k steps (~3-4 min with r
 run 2 are random driving. The battery cutoff was tested in the container with a fake `/battery_state` of 10.8 V:
 it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/motor_power`; the Pi does).
 
+### Results, 2026-11-27 (open area, Dreamer from scratch, `runs/20261127_dreamer_real_scratch`)
+| Part | Steps | Episodes | Reached goal | Steps to goal |
+|---|---|---|---|---|
+| Run 2, first battery (odometry only) | 0-10.1k | 113 | 3/15 at first, ~10/15 from ~4k steps, then stuck there (drift) | ~100-116 late on |
+| Run 2 resumed with lidar re-anchoring | 10.1k-14.6k | 65 | 63/65 (97%) | 63 |
+| Demo of the trained policy (`--run.policy_mean True`, `runs/20261127_real_demo_mean`) | - | 22 | 20/22; both misses were a person stepping in front on purpose | 48 (median 42) |
+
+Re-anchoring corrected odometry 42 times (1-3 cm, 1-3 deg each) and never rejected a match; no reset timeouts or
+stall stops. Learning took ~30 min of robot time to ~65% (drift-limited) and ~1 h 20 min in all to 97%.
+
 ### Obstacle course (after the open-area runs)
 Two cardboard boxes in a 2 m x 2 m area; the layout, and how to build it on the floor, is in
 `configs/env/course_layout.yaml` (box 1 centred 0.6 m straight ahead of the start, box 2 0.6 m to its left;
 both ~30 x 30 cm and at least 20 cm tall). The Gazebo twin is pretrained in `runs/20261127_dreamer_gazebo_course`
-on the GPU box. Same session steps as above, with `--configs tb3 tb3_real_course`:
+on the GPU box (100k steps: 50 % success at 7k steps, 80 % at 13k, 90 % at 34k, then ~90 %; a straight-to-goal
+controller gets 50 %). Same session steps as above, with `--configs tb3 tb3_real_course`:
 
 | Run | Command (after `env $R $D`, with `tb3_real_course` in place of `tb3_real`) |
 |---|---|
