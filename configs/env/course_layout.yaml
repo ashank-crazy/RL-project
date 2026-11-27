@@ -1,0 +1,21 @@
+# Obstacle course layout, shared by configs/env/gazebo_course.yaml and configs/env/real_course.yaml (each lists
+# this file under `base:`). Coordinates are metres from the start pose: the robot starts at (0, 0) facing +x.
+#
+# On the lab floor: a clear 2 m x 2 m area of hard floor, the robot in the middle facing +x, and two cardboard
+# boxes about 30 x 30 cm and at least 20 cm tall (above the lidar), light-coloured, not glossy:
+#   box 1: centre 0.6 m straight ahead of the robot      box 2: centre 0.6 m to the robot's left
+# With 2.5 m x 2.5 m of floor, widen bounds to +-1.25 and the goal box to +-1.05 (about twice the goal area).
+#
+# The agent never sees this list: it only has the lidar. The list keeps random goals clear of the boxes and
+# tells the Gazebo sim where to put them (scripts/sim/spawn_obstacles.py).
+task:
+  max_steps: 300
+  bounds: [-1.0, 1.0, -1.0, 1.0]
+  obstacles:             # [centre x, centre y, size along x, size along y], metres
+    - [0.6, 0.0, 0.3, 0.3]   # straight ahead: blocks the direct path to goals ahead
+    - [0.0, 0.6, 0.3, 0.3]   # to the left
+  obstacle_height: 0.3   # Gazebo only
+  goal:
+    box: [-0.8, 0.8, -0.8, 0.8]
+    min_dist: 0.55
+    obstacle_clearance: 0.4   # m from any box edge: room to reach the goal without the lidar tripping 0.35 m

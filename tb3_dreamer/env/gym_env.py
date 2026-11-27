@@ -51,6 +51,16 @@ class TurtleBot3NavEnv(gym.Env):
             super().reset(seed=seed)
 
     # ----- sampling -----------------------------------------------------
+    def _clear_of_obstacles(self, x, y, clearance):
+        """True if (x, y) is at least `clearance` m from every box in task.obstacles ([cx, cy, w, h] each).
+        The agent never sees this list (it only has the lidar); it keeps goals and starts away from the boxes."""
+        for cx, cy, w, h in self.cfg["task"].get("obstacles") or []:
+            dx = max(abs(x - cx) - w / 2.0, 0.0)
+            dy = max(abs(y - cy) - h / 2.0, 0.0)
+            if math.hypot(dx, dy) < clearance:
+                return False
+        return True
+
     def _sample_start(self):
         s = self.cfg["task"]["start"]
         pose = list(s.get("pose", [0.0, 0.0, 0.0]))
@@ -59,7 +69,7 @@ class TurtleBot3NavEnv(gym.Env):
             for _ in range(100):
                 x = self.np_random.uniform(box[0], box[1])
                 y = self.np_random.uniform(box[2], box[3])
-                if self.bridge.is_free(x, y):
+                if self.bridge.is_free(x, y) and self._clear_of_obstacles(x, y, float(s.get("obstacle_clearance", 0.0))):
                     pose[0], pose[1] = x, y
                     break
         if s.get("random_yaw", False):
@@ -70,13 +80,17 @@ class TurtleBot3NavEnv(gym.Env):
         g = self.cfg["task"]["goal"]
         if g.get("fixed") is not None:
             return list(g["fixed"])
+        if g.get("sequence"):   # demo mode: visit these goals in order, one per episode
+            seq = g["sequence"]
+            return [float(v) for v in seq[self.episode_count % len(seq)]]
         box = g["box"]
         min_dist = float(g.get("min_dist", 0.0))
+        clearance = float(g.get("obstacle_clearance", 0.0))
         best = None
         for _ in range(200):
             x = self.np_random.uniform(box[0], box[1])
             y = self.np_random.uniform(box[2], box[3])
-            if not self.bridge.is_free(x, y):
+            if not self.bridge.is_free(x, y) or not self._clear_of_obstacles(x, y, clearance):
                 continue
             best = [x, y]
             if math.hypot(x - start[0], y - start[1]) >= min_dist:

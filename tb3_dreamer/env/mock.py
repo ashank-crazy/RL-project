@@ -51,7 +51,9 @@ class MockBridge(RobotBridge):
         m = cfg.get("mock", {})
         self.dt = float(cfg["control"]["dt"])
         self.arena_w, self.arena_h = (float(x) for x in m.get("arena", [4.0, 4.0]))
-        self.obstacles = [tuple(float(x) for x in o) for o in m.get("obstacles", [])]
+        # mock.obstacles, or else the task's course boxes, so the mock can stand in for the Gazebo course
+        obstacles = m.get("obstacles") or cfg.get("task", {}).get("obstacles") or []
+        self.obstacles = [tuple(float(x) for x in o) for o in obstacles]
         self.robot_radius = float(m.get("robot_radius", 0.17))
         self.n_beams = int(m.get("n_beams", 360))
         self.max_range = float(cfg["obs"]["lidar_max_range"])

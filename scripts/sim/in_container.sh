@@ -33,6 +33,10 @@ LAUNCH=$!
 /usr/bin/python3 -m tb3_dreamer.robot_server --config "${DD_SIM_SERVER_CONFIG:-configs/robot_server/gazebo.yaml}" \
   --port "$PORT" &
 SERVER=$!
+# DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml adds that config's task.obstacles to the world as boxes.
+if [[ -n "${DD_SIM_OBSTACLES:-}" ]]; then
+  /usr/bin/python3 scripts/sim/spawn_obstacles.py "$DD_SIM_OBSTACLES" &
+fi
 
 trap 'kill -INT $SERVER $LAUNCH 2>/dev/null' INT TERM
 wait -n "$SERVER" "$LAUNCH"

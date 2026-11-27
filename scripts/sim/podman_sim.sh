@@ -32,6 +32,7 @@ cmd_up() {
     -e ROS_DOMAIN_ID=$DOMAIN -e ROS_LOCALHOST_ONLY=1 -e GAZEBO_MASTER_URI=http://localhost:$((11345 + DOMAIN)) \
     -e DD_SIM_WORLD=${DD_SIM_WORLD:-arena.world} \
     -e DD_SIM_SERVER_CONFIG=${DD_SIM_SERVER_CONFIG:-configs/robot_server/gazebo.yaml} \
+    -e DD_SIM_OBSTACLES=${DD_SIM_OBSTACLES:-} \
     -v $REPO/tb3_dreamer:/work/tb3_dreamer:ro -v $REPO/configs:/work/configs:ro \
     -v $REPO/scripts:/work/scripts:ro -v $REPO/runs:/work/runs \
     tb3-dreamer-sim bash /work/scripts/sim/in_container.sh $PORT > $LOG 2>&1"

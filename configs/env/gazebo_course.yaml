@@ -1,0 +1,4 @@
+# Obstacle course in Gazebo: the Gazebo task (configs/env/gazebo.yaml) with the boxes and the 2 m x 2 m area of
+# configs/env/course_layout.yaml. Start the sim with the boxes spawned:
+#   DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml bash scripts/sim/podman_sim.sh up
+base: [configs/env/gazebo.yaml, configs/env/course_layout.yaml]

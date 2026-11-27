@@ -1,0 +1,10 @@
+# The demo goal sequence of configs/env/real_course_demo.yaml on the Gazebo course, to rehearse the demo.
+base: [configs/env/gazebo_course.yaml]
+
+task:
+  goal:
+    sequence:
+      - [0.55, 0.60]
+      - [0.80, -0.60]
+      - [-0.60, 0.65]
+      - [-0.60, -0.60]

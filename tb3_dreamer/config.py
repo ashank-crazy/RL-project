@@ -65,11 +65,23 @@ def load_config(
 
     `overrides` is either a mapping (nested or dotted keys) or an iterable of
     'a.b.c=value' strings as typed on a command line.
+
+    A file may start from others with a top-level `base: configs/env/gazebo.yaml` (or a list of files): the
+    bases are loaded first (recursively, merged in order) and this file's keys are merged on top (nested dicts
+    merge, lists replace).
     """
     if isinstance(source, Mapping):
         cfg = copy.deepcopy(dict(source))
     else:
         cfg = load_yaml(source)
+        bases = cfg.pop("base", None)
+        if bases:
+            merged: dict = {}
+            for b in [bases] if isinstance(bases, (str, Path)) else bases:
+                parent = load_config(b)
+                parent.pop("_source", None)
+                deep_update(merged, parent)
+            cfg = deep_update(merged, cfg)
         cfg.setdefault("_source", str(resolve_path(source)))
     if overrides:
         if isinstance(overrides, Mapping):
