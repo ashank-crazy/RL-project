@@ -5,6 +5,7 @@ import threading
 import time
 import traceback
 
+from tb3_dreamer.robot_server.stall import StallDetector
 from tb3_dreamer.wire import recv_msg, send_msg
 
 
@@ -28,6 +29,9 @@ class RobotServer:
         self.cmd_timeout = float(cfg.get("cmd_timeout", 0.5))
         self._last_step_t = None   # monotonic time of the previous step, None right after a reset
         self._gaps = []            # seconds between consecutive step commands, for the control-rate log
+        stall = cfg.get("stall")
+        self.stall = StallDetector(**stall) if stall else None
+        self.fault = None          # set when the robot stops responding; steps and resets fail until a restart
 
     # ----- lifecycle ----------------------------------------------------
     def serve_forever(self):
@@ -79,10 +83,15 @@ class RobotServer:
         if cmd == "info":
             return {"ok": True, "info": {
                 "mode": self.cfg.get("mode"), "control_dt": self.dt,
-                "v_max": self.v_max, "w_max": self.w_max, "steps": self.steps}}
+                "v_max": self.v_max, "w_max": self.w_max, "steps": self.steps, "fault": self.fault}}
+        if cmd in ("reset", "step") and self.fault:
+            self.node.stop()
+            return {"ok": False, "error": "robot not responding, restart the robot server: " + self.fault}
         if cmd == "reset":
             obs = self.resetter.reset(msg.get("start"), msg.get("goal"))
             self._last_step_t = None
+            if self.stall is not None:
+                self.stall.reset()
             return {"ok": True, "obs": obs}
         if cmd == "step":
             self._log_control_rate()
@@ -90,7 +99,16 @@ class RobotServer:
             self.node.command(v, w)
             self.node.sleep(self.dt)
             self.steps += 1
-            return {"ok": True, "obs": self.node.observe(self.stale_after)}
+            obs = self.node.observe(self.stale_after)
+            if self.stall is not None:
+                reason = self.stall.update(time.monotonic(), (v, w), obs["vel"], obs["stale"])
+                if reason:
+                    self.fault = reason
+                    self.node.stop()
+                    self.node.get_logger().error("stopping: %s. Steps and resets now fail until the robot "
+                                                 "server is restarted." % reason)
+                    return {"ok": False, "error": "robot not responding: " + reason}
+            return {"ok": True, "obs": obs}
         if cmd == "stop":
             self.node.stop()
             return {"ok": True}

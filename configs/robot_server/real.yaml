@@ -29,6 +29,13 @@ limits:                # hard cap on every command, auto-reset included
                        # Floor test 2026-11-25 at 0.05 m/s: stopped at 0.29-0.32 m.
   front_cone_deg: 70
 
+stall:                   # stop the session when the robot stops responding (tb3_dreamer/robot_server/stall.py):
+  stall_s: 2.0           # for this long in a row: observations stale, or a command of at least
+  min_cmd_v: 0.03        #   min_cmd_v m/s or min_cmd_w rad/s with odometry under moving_v / moving_w.
+  min_cmd_w: 0.2         # 2026-11-27: the motor driver lost the motors and restarted with torque off, and the
+  moving_v: 0.01         # trainer kept stepping a robot that could not move. Restart the session after it fires.
+  moving_w: 0.05
+
 battery:                 # read by the Pi-side watchdog (tb3_dreamer/robot_server/watchdog.py)
   topic: /battery_state
   min_voltage: 11.0      # 3S LiPo; the first real Dreamer check was stopped by hand at 10.97 V

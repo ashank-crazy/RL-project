@@ -26,6 +26,13 @@ limits:                  # hard clamp, independent of the client's config; = con
   stop_dist: 0.30
   front_cone_deg: 70
 
+stall:                   # same as real.yaml: stop the session when the robot stops responding
+  stall_s: 2.0
+  min_cmd_v: 0.03
+  min_cmd_w: 0.2
+  moving_v: 0.01
+  moving_w: 0.05
+
 gazebo:
   robot_name: waffle_pi          # entity name used by spawn_turtlebot3.launch.py ($TURTLEBOT3_MODEL)
   goal_name: goal_marker
