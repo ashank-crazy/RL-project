@@ -110,7 +110,10 @@ then on the Pi `git merge --ff-only origin/robot/shared-pi-bringup`.
 | 3. Fine-tune from Gazebo | `--run.from_checkpoint runs/20261126_dreamer_gazebo_pretrain --run.steps 5000 --logdir runs/<date>_dreamer_real_finetune` | 15-30 min |
 
 Each run stops itself at `--run.steps` (training runs after their next checkpoint, at most ~4 min later); Ctrl-C
-also works. Keep the robot server running between runs, so (0, 0) stays the same spot. If the battery stays
+also works. If the trainer stops with `robot not responding`, the robot server saw 2 s of commanded motion with
+no odometry motion, or 2 s without `/odom` or `/scan` (the motor driver died or restarted with torque off), and
+refuses further steps so that no fake experience is recorded. Check the battery, run `pi_session.sh stop`, then
+`start --motors`, and rerun the same command with the same `--logdir`. Keep the robot server running between runs, so (0, 0) stays the same spot. If the battery stays
 below 11.0 V for 10 s, the watchdog stops the robot, switches the motors off and ends the session; after
 charging, start the session again and rerun the same command with the same `--logdir` to resume (checkpoints
 every 2 min). Film runs 2 and 3, the clumsy start as well as the end.
@@ -124,6 +127,15 @@ command with the same logdir resumed it from its own checkpoint (agent and logge
 steps. Training (runs 2 and 3) only starts after about 1k steps (~3-4 min with resets), so the first minutes of
 run 2 are random driving. The battery cutoff was tested in the container with a fake `/battery_state` of 10.8 V:
 it tripped after 10 s, stopped the watched process and exited (Gazebo has no `/motor_power`; the Pi does).
+
+First real zero-shot run (2026-11-27, stand-in battery at 11.2 V, `runs/20261127_real_zeroshot` on the GPU box):
+the Gazebo policy reached the goal in 4 of 5 episodes, but zigzagged left and right the whole time and needed
+75-125 steps (~50 in Gazebo): the real motors respond with a lag that Gazebo does not have, so the policy
+over-corrects its heading. One episode ended after 9 steps on a lidar return under 0.35 m (keep people more than
+0.5 m away, in every direction). In the sixth, the motor driver lost the motors ("There is no status packet!",
+probably the low battery sagging under the jerky load); the platform restarted it with torque off, and the
+trainer kept stepping a robot that could not move. The robot server now stops the session when that happens
+(`stall:` in `configs/robot_server/real.yaml`). Run the learning runs on a full battery.
 
 ## Our own SD card (fallback)
 Use this only on a microSD card of our own, never on the shared robot's card. ROBOTIS ships no pre-built Humble
