@@ -58,6 +58,8 @@ def load_configs():
     # DreamerV3's run scripts read run.from_checkpoint_regex whenever run.from_checkpoint is set, but its
     # configs.yaml never defines it, so starting from a checkpoint crashed. '' loads every parameter.
     configs["defaults"]["run"].setdefault("from_checkpoint_regex", "")
+    # Ours: act with the policy's mean action instead of a sample (eval_only demos; see use_policy_mean).
+    configs["defaults"]["run"].setdefault("policy_mean", False)
     configs.update(overlay)
     return configs
 
@@ -150,6 +152,20 @@ def watch_step_limit(logdir, steps, save_every, poll_s: float = 20.0):
     threading.Thread(target=loop, name="step-limit", daemon=True).start()
 
 
+def use_policy_mean():
+    """Make DreamerV3 act with the mean of its action distribution instead of a sample.
+
+    DreamerV3's policy samples its action in training and in evaluation alike (agent.py: act = sample(policy)).
+    With an entropy bonus and nothing that penalises wiggling, the sampled turn rate keeps changing sign, so the
+    robot zigzags towards the goal (seen on the real robot, 2026-11-27). For a demo the mean action drives the
+    learned path without that noise. Only for --script eval_only: training needs the sampling to explore, and
+    agent.py uses the same helper for its imagined rollouts."""
+    import jax
+    import dreamerv3.agent as dv3_agent
+
+    dv3_agent.sample = lambda xs: jax.tree.map(lambda x: x.pred(), xs)
+
+
 def main(argv=None):
     global _original_make_env
     import elements
@@ -173,6 +189,11 @@ def main(argv=None):
         ckpt = resolve_checkpoint(config.run.from_checkpoint)
         print("Starting from checkpoint:", ckpt)
         config = config.update({"run.from_checkpoint": ckpt})
+    if config.run.policy_mean:
+        if config.script != "eval_only":
+            raise SystemExit("--run.policy_mean is for --script eval_only: training needs sampled actions")
+        use_policy_mean()
+        print("Acting with the policy's mean action (no sampling)")
 
     if "JOB_COMPLETION_INDEX" in os.environ:
         config = config.update(replica=int(os.environ["JOB_COMPLETION_INDEX"]))
