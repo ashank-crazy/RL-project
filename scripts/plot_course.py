@@ -2,7 +2,9 @@
 """Map of the obstacle course: where the robot can go without ending the episode, the demo goals and how a
 demo (eval_only) run did on each of them.
 
-    python scripts/plot_course.py                 # the 2026-11-27 Gazebo rehearsal -> docs/figures/course_map.*
+    python scripts/plot_course.py                 # the latest Gazebo rehearsal -> docs/figures/course_map.*
+    python scripts/plot_course.py --demo docs/data/runs/20261127_course_demo_rehearsal \
+        --goals 0.55,0.60 0.80,-0.60 -0.60,0.65 -0.60,-0.60 --name course_map_rehearsal1   # the first, old goal 1
     python scripts/plot_course.py --config configs/env/real_course_demo.yaml --demo runs/<date>_course_demo \
         --name course_map_real
 
@@ -10,8 +12,9 @@ An episode ends as a collision when the lidar sees anything closer than task.col
 leaves task.bounds. So the robot's centre can only be where it is at least that far from every box and inside the
 bounds; the script flood-fills that free space from the start on a 1 cm grid. A goal is reachable when some
 reachable point lies within task.goal_radius of it. The same check runs on goals drawn like the training sampler
-draws them (task.goal.box, min_dist, obstacle_clearance), which gives the share of training goals that no policy
-can reach. Pass --margin to try another clearance (the lidar sits 6.4 cm behind the centre, so 0.35 - 0.064 is the
+draws them (task.goal.box, min_dist, obstacle_clearance), without and with the sampler's path check
+(task.goal.require_path, on since 2026-11-28): the share of training goals that no policy can reach, before and
+after. Pass --margin to try another clearance (the lidar sits 6.4 cm behind the centre, so 0.35 - 0.064 is the
 most generous reading).
 
 Writes <name>.png, <name>.pdf and <name>_summary.csv (one row per demo goal).
@@ -22,64 +25,40 @@ import csv
 import json
 import math
 import sys
-from collections import deque
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tb3_dreamer.config import load_config  # noqa: E402
+from tb3_dreamer.env.reach import ReachMap, box_distance  # noqa: E402
 
 TEXT, TEXT_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 GOOD, CRITICAL, SERIOUS = "#0ca30c", "#d03b3b", "#ec835a"
 BOX, KEEP_OUT, BLOCKED = "#8d8b85", "#e9e8e4", "#c9c7c0"
 
 
-def box_distance(x, y, boxes):
-    """Distance from points (x, y) to the nearest box ([cx, cy, sx, sy] each), 0 inside a box."""
-    d = np.full(np.shape(x), np.inf)
-    for cx, cy, sx, sy in boxes:
-        dx = np.maximum(np.abs(x - cx) - sx / 2, 0.0)
-        dy = np.maximum(np.abs(y - cy) - sy / 2, 0.0)
-        d = np.minimum(d, np.hypot(dx, dy))
-    return d
-
-
 def reachable_set(bounds, boxes, margin, start, res=0.01):
-    xs = np.arange(bounds[0], bounds[1] + res / 2, res)
-    ys = np.arange(bounds[2], bounds[3] + res / 2, res)
-    X, Y = np.meshgrid(xs, ys)   # [row = y, col = x]
-    free = box_distance(X, Y, boxes) >= margin
-    seen = np.zeros_like(free)
-    i0, j0 = int(round((start[1] - ys[0]) / res)), int(round((start[0] - xs[0]) / res))
-    if not free[i0, j0]:
+    r = ReachMap(bounds, boxes, margin, start, res=res)
+    if not r.start_free:
         raise SystemExit(f"the start {start} is inside the keep-out zone")
-    q = deque([(i0, j0)])
-    seen[i0, j0] = True
-    while q:
-        i, j = q.popleft()
-        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-            a, b = i + di, j + dj
-            if 0 <= a < free.shape[0] and 0 <= b < free.shape[1] and free[a, b] and not seen[a, b]:
-                seen[a, b] = True
-                q.append((a, b))
-    return X, Y, free, seen
+    return r
 
 
-def goal_reachable(goal, X, Y, seen, radius):
-    return bool(np.any(seen & (np.hypot(X - goal[0], Y - goal[1]) < radius)))
-
-
-def sample_training_goals(task, n, rng):
-    """Goals as tb3_dreamer/env/gym_env.py:_sample_goal draws them (the Gazebo bridge has no map: is_free = True)."""
+def sample_training_goals(task, n, rng, path_check):
+    """Goals as tb3_dreamer/env/gym_env.py:_sample_goal draws them (the Gazebo bridge has no map: is_free = True),
+    with or without its path check (task.goal.require_path, at task.goal.path_clearance)."""
     g, boxes = task["goal"], task.get("obstacles") or []
     start = task["start"]["pose"][:2]
+    reach = ReachMap(task["bounds"], boxes, float(g.get("path_clearance", task["collision_dist"])), start)         if path_check else None
     out = []
     for _ in range(n):
         best = None
         for _ in range(200):
             x, y = rng.uniform(g["box"][0], g["box"][1]), rng.uniform(g["box"][2], g["box"][3])
-            if box_distance(np.array(x), np.array(y), boxes) < float(g.get("obstacle_clearance", 0.0)):
+            if box_distance(x, y, boxes) < float(g.get("obstacle_clearance", 0.0)):
+                continue
+            if reach is not None and not reach.reachable(x, y, float(task["goal_radius"])):
                 continue
             best = (x, y)
             if math.hypot(x - start[0], y - start[1]) >= float(g.get("min_dist", 0.0)):
@@ -108,7 +87,8 @@ def demo_outcomes(run, sequence, max_steps, success_return):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default="configs/env/gazebo_course_demo.yaml", help="env config with goal.sequence")
-    p.add_argument("--demo", default="docs/data/runs/20261127_course_demo_rehearsal", help="eval_only run, or ''")
+    p.add_argument("--goals", nargs="+", default=None, metavar="X,Y", help="demo goals instead of goal.sequence")
+    p.add_argument("--demo", default="docs/data/runs/20261128_course_demo_rehearsal2", help="eval_only run, or ''")
     p.add_argument("--demo-label", default="Gazebo rehearsal, mean action")
     p.add_argument("--margin", type=float, default=None, help="clearance from the boxes (default task.collision_dist)")
     p.add_argument("--samples", type=int, default=20000, help="training goals drawn for the unreachable share")
@@ -127,13 +107,14 @@ def main():
     margin = float(task["collision_dist"]) if a.margin is None else a.margin
     radius = float(task["goal_radius"])
     start = task["start"]["pose"]
-    seq = task["goal"].get("sequence") or []
-    X, Y, free, seen = reachable_set(bounds, boxes, margin, start[:2])
+    seq = [[float(v) for v in g.split(",")] for g in a.goals] if a.goals else (task["goal"].get("sequence") or [])
+    rmap = reachable_set(bounds, boxes, margin, start[:2])
+    X, Y, free, seen = rmap.X, rmap.Y, rmap.free, rmap.seen
 
-    rng = np.random.default_rng(0)
-    goals = sample_training_goals(task, a.samples, rng)
-    ok = np.array([goal_reachable(g, X, Y, seen, radius) for g in goals])
-    share = 1.0 - ok.mean()
+    share = {}   # share of training goals no policy can reach, without / with the sampler's path check
+    for check in (False, True):
+        goals = sample_training_goals(task, a.samples, np.random.default_rng(0), check)
+        share[check] = 1.0 - np.mean([rmap.reachable(gx, gy, radius) for gx, gy in goals])
 
     outcomes = demo_outcomes(a.demo, seq, int(task["max_steps"]), a.success_return) \
         if a.demo and Path(a.demo, "scores.jsonl").exists() else None
@@ -163,7 +144,7 @@ def main():
 
     rows = []
     for k, g in enumerate(seq):
-        reach = goal_reachable(g, X, Y, seen, radius)
+        reach = rmap.reachable(g[0], g[1], radius)
         res = outcomes[k] if outcomes else []
         n_ok = sum(1 for kind, _ in res if kind == "reached")
         kinds = sorted({kind for kind, _ in res if kind != "reached"})
@@ -213,8 +194,10 @@ def main():
         side.set_visible(False)
 
     title = "Obstacle course: where the robot can go, and the demo goals"
-    sub = (f"{share:.1%} of the goals drawn by the training sampler can't be reached at all (the walled-off pocket).\n"
-           + (f"{a.demo_label}: {sum(len(r) for r in outcomes)} episodes, the 4 goals in turn." if outcomes else ""))
+    sub = (f"{share[False]:.1%} of the goals the training sampler drew were walled off; it now skips them "
+           f"({share[True]:.1%} left).\n"
+           + (f"{a.demo_label}: {sum(len(r) for r in outcomes)} episodes, the {len(seq)} goals in turn."
+              if outcomes else ""))
     fig.text(0.012, 0.975, title, ha="left", va="top", fontsize=11.5, color=TEXT, fontweight="bold")
     fig.text(0.012, 0.935, sub, ha="left", va="top", fontsize=8.8, color=TEXT_2)
 
@@ -228,8 +211,10 @@ def main():
         w.writerow(["goal", "x", "y", "reachable", "episodes", "reached", "failures", "median_steps_to_goal"])
         w.writerows(rows)
         w.writerow([])
-        w.writerow(["training goals that can't be reached", f"{share:.4f}", f"margin {margin:.3f} m",
-                    f"{a.samples} draws"])
+        w.writerow(["training goals that can't be reached, no path check", f"{share[False]:.4f}",
+                    f"margin {margin:.3f} m", f"{a.samples} draws"])
+        w.writerow(["training goals that can't be reached, with path check", f"{share[True]:.4f}",
+                    f"margin {margin:.3f} m", f"{a.samples} draws"])
     print("wrote", out / f"{a.name}.png", out / f"{a.name}.pdf", out / f"{a.name}_summary.csv")
     print(open(out / f"{a.name}_summary.csv").read())
 

@@ -4,4 +4,5 @@ goal,x,y,reachable,episodes,reached,failures,median_steps_to_goal
 3,-0.6,0.65,yes,4,4,,132
 4,-0.6,-0.6,yes,3,3,,123
 
-training goals that can't be reached,0.0675,margin 0.350 m,20000 draws
+"training goals that can't be reached, no path check",0.0675,margin 0.350 m,20000 draws
+"training goals that can't be reached, with path check",0.0000,margin 0.350 m,20000 draws

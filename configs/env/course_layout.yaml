@@ -19,3 +19,5 @@ task:
     box: [-0.8, 0.8, -0.8, 0.8]
     min_dist: 0.55
     obstacle_clearance: 0.4   # m from any box edge: room to reach the goal without the lidar tripping 0.35 m
+    require_path: true        # skip goals the robot can't get to: the two boxes and the bounds wall off a pocket
+    path_clearance: 0.40      # between the boxes (tb3_dreamer/env/reach.py); 0.35 m collision distance + 5 cm

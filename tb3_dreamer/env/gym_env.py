@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from pathlib import Path
 from typing import Mapping
 
@@ -12,6 +13,7 @@ import numpy as np
 from tb3_dreamer.config import load_config
 from tb3_dreamer.env.bridge import RobotBridge, make_bridge
 from tb3_dreamer.env.core import NavTask
+from tb3_dreamer.env.reach import ReachMap
 
 
 class TurtleBot3NavEnv(gym.Env):
@@ -47,6 +49,8 @@ class TurtleBot3NavEnv(gym.Env):
         self._stale = False
         self._needs_reset = True
         self.episode_count = 0
+        self._reach_cache = {}      # ReachMap per start position (task.goal.require_path)
+        self._warned_goals = set()
         if seed is not None:
             super().reset(seed=seed)
 
@@ -76,13 +80,39 @@ class TurtleBot3NavEnv(gym.Env):
             pose[2] = self.np_random.uniform(-math.pi, math.pi)
         return pose
 
+    def _reach_map(self, start):
+        """ReachMap from this start if task.goal.require_path is set and there are boxes, else None (cached)."""
+        t = self.cfg["task"]
+        g, boxes = t["goal"], t.get("obstacles") or []
+        if not g.get("require_path") or not boxes:
+            return None
+        key = (round(float(start[0]), 2), round(float(start[1]), 2))
+        cache = self._reach_cache
+        if key not in cache:
+            bounds = t.get("bounds")
+            if bounds is None:
+                b = g["box"]
+                bounds = [b[0] - 1.0, b[1] + 1.0, b[2] - 1.0, b[3] + 1.0]
+            if len(cache) >= 64:
+                cache.clear()
+            cache[key] = ReachMap(bounds, boxes, float(g.get("path_clearance", t["collision_dist"])), start[:2])
+        return cache[key]
+
     def _sample_goal(self, start):
         g = self.cfg["task"]["goal"]
         if g.get("fixed") is not None:
             return list(g["fixed"])
+        reach = self._reach_map(start)
+        radius = float(self.cfg["task"]["goal_radius"])
         if g.get("sequence"):   # demo mode: visit these goals in order, one per episode
             seq = g["sequence"]
-            return [float(v) for v in seq[self.episode_count % len(seq)]]
+            goal = [float(v) for v in seq[self.episode_count % len(seq)]]
+            if reach is not None and tuple(goal) not in self._warned_goals \
+                    and not reach.reachable(goal[0], goal[1], radius):
+                self._warned_goals.add(tuple(goal))
+                warnings.warn(f"goal {goal} of task.goal.sequence cannot be reached from the start without a "
+                              "collision (boxes and bounds); see scripts/plot_course.py")
+            return goal
         box = g["box"]
         min_dist = float(g.get("min_dist", 0.0))
         clearance = float(g.get("obstacle_clearance", 0.0))
@@ -91,6 +121,8 @@ class TurtleBot3NavEnv(gym.Env):
             x = self.np_random.uniform(box[0], box[1])
             y = self.np_random.uniform(box[2], box[3])
             if not self.bridge.is_free(x, y) or not self._clear_of_obstacles(x, y, clearance):
+                continue
+            if reach is not None and not reach.reachable(x, y, radius):
                 continue
             best = [x, y]
             if math.hypot(x - start[0], y - start[1]) >= min_dist:

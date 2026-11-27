@@ -1,8 +1,8 @@
 # Live demo on the obstacle course: the same task as configs/env/real_course.yaml, but the goals are four fixed
 # spots, visited in order (one per episode, back to the start in between). Mark them on the floor with tape,
-# measured from the start pose (x forward, y to the robot's left):
-#   1. ( 0.55,  0.60)  between the two boxes. CANNOT BE REACHED: the gap is too narrow for the 0.35 m collision
-#                      distance and going around a box leaves the bounds (docs/results.md, course_map.png). Move it.
+# measured from the start pose (x forward, y to the robot's left). Until 2026-11-28 goal 1 was (0.55, 0.60), between
+# the boxes: it can't be reached at all (docs/results.md, "Obstacle course").
+#   1. ( 0.00, -0.75)  to the right, open floor: a quarter turn, the warm-up
 #   2. ( 0.80, -0.60)  ahead-right, past the box in front
 #   3. (-0.60,  0.65)  back-left, past the box on the left
 #   4. (-0.60, -0.60)  back-right, open floor
@@ -14,7 +14,7 @@ base: configs/env/real_course.yaml
 task:
   goal:
     sequence:
-      - [0.55, 0.60]
+      - [0.00, -0.75]
       - [0.80, -0.60]
       - [-0.60, 0.65]
       - [-0.60, -0.60]
