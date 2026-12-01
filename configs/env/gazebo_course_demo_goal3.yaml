@@ -1,0 +1,7 @@
+# Goal 3 alone in Gazebo (configs/env/real_course_demo_goal3.yaml on the Gazebo course).
+base: configs/env/gazebo_course_demo.yaml
+
+task:
+  goal:
+    sequence:
+      - [-0.70, 0.65]
