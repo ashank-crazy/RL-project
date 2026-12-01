@@ -1,0 +1,9 @@
+goal,x,y,reachable,episodes,reached,failures,median_steps_to_goal
+1,0.0,-0.75,yes,0,0,,
+2,0.8,-0.6,yes,0,0,,
+3,-0.7,0.65,yes,0,0,,
+4,-0.6,-0.6,yes,0,0,,
+5,1.1,0.0,yes,0,0,,
+
+"training goals that can't be reached, no path check",0.0000,margin 0.350 m,20000 draws
+"training goals that can't be reached, with path check",0.0000,margin 0.350 m,20000 draws

@@ -1,6 +1,6 @@
 # Results
 
-Everything we have measured so far, the figures for the report, and what each one means. Last updated 2026-11-28.
+Everything we have measured so far, the figures for the report, and what each one means. Last updated 2026-12-01.
 
 **Where things are.**
 - Figures (PNG for slides, PDF for the report) and the numbers behind them (`*_summary.csv`) are in `docs/figures/`.
@@ -30,6 +30,8 @@ Everything we have measured so far, the figures for the report, and what each on
 | Real robot, the trained policy acting with its mean action | **20 of 20 goals** (2 more were blocked by a person on purpose); median 42 steps, against 68 while training | `real_run2` |
 | Gazebo, obstacle course | 90 % at 34k steps (open area: 6.6k); 90.4 % over the last 50k steps, an estimated 97 % of the goals that can be reached | `gazebo_course`, `course_map` |
 | Gazebo rehearsal of the course demo | first try: goal 1 can't be reached and goal 2 collided 4 of 4; after the fixes, **17 of 18** goals with the mean action and **16 of 16** sampled | `course_map` |
+| Real obstacle course, fine-tuned from Gazebo | morning: zero-shot 3 of 4, fine-tune 85 % over the last 20, demo 8 of 10 (goal 3 0 of 2) | `real_course_finetune1` |
+| Real course as built, with goal 5 behind box 1 | Gazebo rehearsal **15 of 15**; on the robot goal 5 **6 of 9**, goals 1, 2, 4 9 of 11, **goal 3 region 1 of 8** | `real_course_finetune2`, `course_map_rehearsal4` |
 
 ## 1. Gazebo, open area: Dreamer against SAC
 
@@ -206,7 +208,90 @@ Gazebo with the mean action is close to deterministic, so a goal tends to fail o
 3. **The way back from goal 2 is tight too.** The drive-back passes within 0.18 m of box 1's corner, measured from the lidar; the body clears it by only a few centimetres. Watch it on the robot; the reset turns away only from obstacles straight ahead.
 4. **Policy.** The course model was trained with walled-off goals and exact starts. Fine-tuning it on the robot, with the new sampler and real drive-back resets, is the next step in any case.
 
-## 4. All archived runs
+## 4. Real obstacle course (2026-12-01)
+
+The Gazebo course policy on the real robot, then fine-tuned there.
+- **Real-robot setup:**
+  - the course of section 3, built on the lab floor;
+  - drive-back resets with lidar re-anchoring;
+  - the Pi-side watchdog and battery cutoff.
+- **This is not the paper's setting.** It is the paper's stated future work: pretrain in simulation, then fine-tune on the robot. The no-simulator result is section 2.
+
+### Morning: the nominal course (`20261201_course_zeroshot`, `20261201_dreamer_course_finetune`, `20261201_course_demo`)
+
+![real course fine-tune 1](figures/real_course_finetune1.png)
+
+**Figure:** `real_course_finetune1`.
+- **Line:** success over the last 10 episodes.
+- **Diamonds:** the demo afterwards.
+
+**Results:**
+- **Zero-shot:** the Gazebo course model (section 3) reached 3 of 4 goals.
+- **Fine-tune:** 45 episodes, 6.5k steps from it, random goals.
+  - 76 % in all and 17 of the last 20 (85 %).
+  - By region: right and ahead-right 13 of 14, behind the start on the right 20 of 23, **back-left on box 2's side 0 of 7**.
+- **Demo** (mean action, 4 goals in turn): 8 of 10.
+  - Goals 1, 2 and 4 every time.
+  - **Goal 3 (back-left) 0 of 2:** the robot turned left and right on the spot at the start for the whole episode (video).
+  - The run ended part-way through an episode, so the robot was left where it stopped.
+
+### What changed for the afternoon
+- **The course config is the course as built.**
+  - Two 35 x 13 x 25 cm boxes at the positions the lidar measured.
+  - The area extended to 1.6 m ahead, for a new **goal 5 at (1.10, 0.00), straight behind box 1**: the robot must drive round box 1 on its right.
+  - Gazebo starts jittered by 3 cm, like the robot's resets.
+  - 60 % of the training goals are demo goals, weighted towards the hard ones (`task.goal.focus`).
+- **Drive-back resets follow a planned route round the boxes.**
+  - The trainer sends waypoints from `ReachMap.path_from`, and the robot server passes them.
+  - In Gazebo the old straight drive-back got stuck at box 1's corner after goal 5, until it timed out.
+- **Demos end cleanly.** They stop after whole episodes (`--run.episodes`) and drive the robot home (`--run.home_at_end`).
+- **Gazebo checks:**
+  - training on the measured course, `20261201_dreamer_gazebo_course2` (30k steps) and `course3` (21.6k, goal 5 practised most);
+  - then the demo rehearsal `20261201_course_demo_rehearsal4`, with drive-back resets and the mean action: **15 of 15, goal 5 included** (figure `course_map_rehearsal4`), ending 2 cm from the start.
+  - The rehearsal before the extra goal 5 practice (`rehearsal3`) reached goals 1-4 12 of 12, but goal 5 0 of 3: the robot turned towards it too early and cut box 1's back corner.
+
+### Afternoon: fine-tuning on the as-built course (`20261201_dreamer_course_finetune2`)
+
+![real course fine-tune 2](figures/real_course_finetune2.png)
+
+**The run.** 30 episodes, 6.3k steps, from `course3`. It was resumed at step 4253 (vertical line), after the changes listed under the table below. Goals per region, from the replay files (`scripts/analyse_episodes.py`; per-episode lists in `docs/data/runs/*/episodes.txt`):
+
+| Goal region | Morning fine-tune | Afternoon fine-tune |
+|---|---|---|
+| right, ahead-right (goals 1, 2) | 13 of 14 | 5 of 7 |
+| behind the start, right (goal 4) | 20 of 23 | 4 of 4 |
+| **behind box 1 (goal 5)** | - | **6 of 9** |
+| **back-left, box 2's side (goal 3)** | **0 of 7** | **1 of 8** |
+
+**The changes at the resume (step 4253):**
+- box 2 moved out from 0.46 to 0.57 m from the start;
+- the area extended to 1.3 m behind;
+- demo goal 3 moved to (-0.70, 0.65).
+
+**Other failures:**
+- Two collisions were a person stepping in front on purpose. The robot stopped both times.
+- One was goal 5 cutting box 1's front-right corner.
+
+All 26 drive-back returns of this run took their planned routes without a failure.
+
+### Goal 3: why it still fails on the robot
+The replay places the robot at each failure:
+- **Leaving the area behind the start.** The robot drove back first, as it should, and overshot x = -1.0 m before turning (the episode ends there). The fix: the area now reaches 1.3 m behind.
+- **Drifting into box 2 while turning round at the start.** Box 2 was 0.46 m away, and the lidar read 0.35 m: a collision. The fix: box 2 moved out to 0.57 m.
+- **After both fixes**, the robot still hovers between the start and box 2. It edges left towards the goal, then turns round and round instead of first backing away. That is what the policy does in Gazebo, where goal 3 succeeds every time (6 of 6, and 3 of 3 in the last rehearsal).
+
+So this is a sim-to-real gap in one manoeuvre: a long reversal and turn, with the real motors' lag. It needs more practice on the robot than one battery allowed. The goal 3 demo spot has not been reached on the robot yet.
+
+### What it means
+- **For the report.** The robot fine-tunes a simulator-trained policy to a real obstacle course in about 13k real steps over the day. It learned the hardest route, round box 1 to the spot behind it, on the real floor.
+- **What is still hard.** One region fails on the robot even though it works in Gazebo. This is an honest limitation, not a bug.
+- **For a live demo.** Use goals 1, 2, 4 and 5 (`--run.episodes` in whole rounds, `--run.home_at_end True`). Show goal 3 only as "works in simulation".
+- **Practical lessons:**
+  - **Battery:** it drains about 0.5 V an hour even with the motors off (Pi and lidar). Start each driving block on a full battery (about 12.4 V); 11.0 V cuts out.
+  - **Battery swaps restart the Pi.** Put the robot back on its mark by hand, start the server, and check the placement with `scripts/course_check.py`. Today it caught a 7 deg turn.
+  - **Network drops:** a laptop dropping off the team router ends the session. A tunnel that drops mid-run only pauses it: the trainer reconnects, but only if the tunnel comes back within about 2 minutes.
+
+## 5. All archived runs
 
 | Run (`docs/data/runs/`) | What | Episodes | Steps | Result | Code |
 |---|---|---|---|---|---|
@@ -224,17 +309,37 @@ Gazebo with the mean action is close to deterministic, so a goal tends to fail o
 | `20261128_course_demo_{rehearsal2,sampled}_postol006` | rehearsal 2 before the reset fix (6 cm tolerance) | 39 / 35 | 2.4k each | 6 / 3 reached | 507a7e5 |
 | `20261128_course_demo_rehearsal2` | Gazebo course demo, rehearsal 2, mean action | 18 | 2.4k | 17 of 18 | 479b64a |
 | `20261128_course_demo_sampled` | the same, sampled actions | 16 | 2.4k | 16 of 16 | 479b64a |
+| `20261201_course_zeroshot` | real course (nominal), Gazebo course model | 4 | 0.8k | 3 of 4 | d3fa9ab |
+| `20261201_dreamer_course_finetune` | real course (nominal), fine-tune | 45 | 6.5k | 76 %, 85 % over the last 20 | d3fa9ab |
+| `20261201_course_demo` | real course demo, mean action, 4 goals | 10 | 2.0k | 8 of 10 | d3fa9ab |
+| `20261201_dreamer_gazebo_course{2,3}` | Gazebo, measured course + goal 5, demo-goal practice | 236 / 135 | 30k / 21.6k | 93 % / 80 % at the end | e88eede / d1689e7 |
+| `20261201_course_demo_rehearsal3{_straightreset,}` | Gazebo rehearsal, straight vs routed resets | 5 / 15 | 0.8k / 2.3k | reset stuck behind box 1 / goal 5 0 of 3 | e88eede / ebb3ea5 |
+| `20261201_course_demo_rehearsal4` | Gazebo rehearsal after goal 5 practice | 15 | 2.4k | 15 of 15 | d1689e7 |
+| `20261201_dreamer_course_finetune2` | real course as built, fine-tune (resumed at step 4253) | 30 | 6.3k | 16 of 30; by region above | d1689e7, then 0bea7f8 |
 
-## 5. Rebuilding the figures
+## 6. Rebuilding the figures
 
 From a fresh clone, with numpy and matplotlib (the `.venv` from `scripts/setup_gpu.sh` has both):
 
 ```bash
 python scripts/plot_seed_sweep.py     # gazebo_seeds_{success,steps,return} + gazebo_seeds_summary.csv
 python scripts/plot_real_run.py       # real_run2 + real_run2_summary.csv
-python scripts/plot_course.py         # course_map + course_map_summary.csv (rehearsal 2, mean and sampled)
-python scripts/plot_course.py --demo docs/data/runs/20261127_course_demo_rehearsal --compare "" \
-    --goals 0.55,0.60 0.80,-0.60 -0.60,0.65 -0.60,-0.60 --name course_map_rehearsal1   # rehearsal 1
+python scripts/plot_course.py --name course_map_asbuilt    # the current course and demo goals, no run
+# A course map must be drawn on the layout its run had: take configs/env from that commit first, then restore it:
+#   git checkout d3fa9ab -- configs/env        (nominal course: rehearsals 1 and 2)
+#   python scripts/plot_course.py --config configs/env/gazebo_course_demo.yaml --demo docs/data/runs/20261128_course_demo_rehearsal2 \
+#       --compare docs/data/runs/20261128_course_demo_sampled --name course_map
+#   python scripts/plot_course.py --config configs/env/gazebo_course_demo.yaml --demo docs/data/runs/20261127_course_demo_rehearsal \
+#       --compare "" --goals 0.55,0.60 0.80,-0.60 -0.60,0.65 -0.60,-0.60 --name course_map_rehearsal1
+#   git checkout d1689e7 -- configs/env        (measured course, goal 5: rehearsal 4)
+#   python scripts/plot_course.py --config configs/env/gazebo_course_demo.yaml --demo docs/data/runs/20261201_course_demo_rehearsal4 \
+#       --name course_map_rehearsal4
+#   git checkout HEAD -- configs/env
+python scripts/plot_real_run.py --run docs/data/runs/20261201_dreamer_course_finetune --sim "" --window 10 \
+    --demo docs/data/runs/20261201_course_demo --demo-excluded 0 --name real_course_finetune1 --title "..."
+python scripts/plot_real_run.py --run docs/data/runs/20261201_dreamer_course_finetune2 --sim "" --demo "" --window 10 \
+    --mark 4253 "box 2 moved out, area extended" --mark-at top --name real_course_finetune2 --title "..."
+python scripts/analyse_episodes.py runs/<run> --env configs/env/real_course_demo.yaml   # on the GPU box: needs replay/
 python scripts/plot_real_run.py --run docs/data/runs/20261127_dreamer_gazebo_course --run-label "Gazebo obstacle course" \
     --demo "" --sim "docs/data/runs/20261126_dreamer_gazebo_s*" --sim-label "Gazebo open area, no boxes" --window 50 \
     --xlabel "environment steps in Gazebo (thousands); 1 step = 0.1 s" --name gazebo_course \

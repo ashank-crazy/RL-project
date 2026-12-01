@@ -83,6 +83,7 @@ def main():
                                        "1 step = 0.1 s command, ~0.12 s in practice")
     p.add_argument("--mark", nargs=2, metavar=("STEP", "LABEL"), default=None,
                    help="vertical marker; default: each resume, labelled 'lidar re-anchoring on'")
+    p.add_argument("--mark-at", choices=("bottom", "top"), default="bottom", help="where the marker label goes")
     p.add_argument("--window", type=int, default=20, help="episodes in the rolling curves")
     p.add_argument("--success-return", type=float, default=5.0)
     p.add_argument("--name", default="real_run2")
@@ -133,7 +134,8 @@ def main():
             y[(grid > s["step"][-1]) | (grid < s["step"][ok][0])] = np.nan
             curves.append(y)
         ax2.plot(grid / 1000, np.nanmean(curves, axis=0), color=SIM, linewidth=1.5, label=a.sim_label)
-    ax2.set_ylim(0, 200)
+    longest = float(run["len"][s_ok].max()) if s_ok.any() else 0.0
+    ax2.set_ylim(0, 200 if longest <= 200 else 1.1 * longest)   # a goal behind a box can take 300+ steps
     ax2.set_ylabel("steps to reach the goal", fontsize=9)
     ax2.set_xlabel(a.xlabel, fontsize=9)
 
@@ -143,10 +145,11 @@ def main():
         ax.set_xlim(0, xmax)
         for x, label in marks:
             ax.axvline(x / 1000, color=TEXT_2, linewidth=0.8, alpha=0.7, zorder=0)
+    y_mark, va = (100, "top") if a.mark_at == "top" else (4, "bottom")
     for i, (x, label) in enumerate(marks):
-        ax1.text(x / 1000 + 0.15, 4, label + " →", ha="left", va="bottom", fontsize=8.5, color=TEXT_2)
+        ax1.text(x / 1000 + 0.15, y_mark, label + " →", ha="left", va=va, fontsize=8.5, color=TEXT_2)
         if i == 0 and not a.mark:
-            ax1.text(x / 1000 - 0.15, 4, "← wheel odometry only", ha="right", va="bottom", fontsize=8.5,
+            ax1.text(x / 1000 - 0.15, y_mark, "← wheel odometry only", ha="right", va=va, fontsize=8.5,
                      color=TEXT_2)
 
     # demo results in the right margin, at the height they belong to

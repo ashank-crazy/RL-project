@@ -161,11 +161,41 @@ Figure: `docs/figures/real_run2.{png,pdf}` (`python scripts/plot_real_run.py`), 
 what it shows and how to use it in the report: [results.md](results.md).
 
 ### Obstacle course (after the open-area runs)
-Two cardboard boxes in a 2 m x 2 m area; the layout, and how to build it on the floor, is in
-`configs/env/course_layout.yaml` (box 1 centred 0.6 m straight ahead of the start, box 2 0.6 m to its left;
-both ~30 x 30 cm and at least 20 cm tall). The Gazebo twin is pretrained in `runs/20261127_dreamer_gazebo_course`
-on the GPU box (100k steps: 50 % success at 7k steps, 80 % at 13k, 90 % at 34k, then ~90 %; a straight-to-goal
-controller gets 50 %). Same session steps as above, with `--configs tb3 tb3_real_course`:
+
+**Current procedure (2026-12-01).** Results are in [results.md](results.md#4-real-obstacle-course-2026-12-01).
+
+**The course.** It is in `configs/env/course_layout.yaml`, as built and measured:
+- two 35 x 13 x 25 cm boxes;
+- box 1's front face 0.49 m ahead of the start;
+- box 2's inner face 0.57 m to the left;
+- the area from 1.3 m behind the start to 1.6 m ahead, and 1 m to each side;
+- five demo goals taped in `configs/env/real_course_demo.yaml`, goal 5 straight behind box 1.
+
+**Battery.** Use a full battery (about 12.4 V) for each block of driving. It drains about 0.5 V an hour even with the motors off, and swapping it restarts the Pi.
+
+**Each session:**
+1. **Place and start.** Put the robot on the start mark (wheel axle on the cross, facing the middle of box 1). Then run `pi_session.sh start`, motors off.
+2. **Check the placement** with the lidar: `python scripts/course_check.py --host <pi>`.
+   - The box faces should read within about 3 cm of the layout.
+   - If box 1 reads off to one side, the robot is turned. Turn it, then stop and start the server again: it takes the start pose and its re-anchor reference when it starts.
+3. **Motors and tunnel.** Run `pi_session.sh motors on` and open the tunnel.
+4. **Fine-tune or resume.** On the GPU box, from the latest model:
+   `--configs tb3 tb3_real_course --run.from_checkpoint runs/20261201_dreamer_course_finetune2 --run.steps <n> --logdir runs/<date>_dreamer_course_finetune3`
+   - Training draws 60 % of its goals from the demo goals.
+   - Resets drive back round the boxes on routes the trainer plans.
+5. **Demo.** Whole rounds of the taped goals, then home:
+   `--script eval_only --env.tb3.config configs/env/real_course_demo.yaml --run.policy_mean True --run.episodes 15 --run.home_at_end True --run.steps 1e5 --run.from_checkpoint <fine-tune> --logdir runs/<date>_course_demo`
+6. **Home and analysis.**
+   - `scripts/go_home.py` drives the robot back to the mark at any time, for example after a training run that stopped part-way through an episode.
+   - `scripts/analyse_episodes.py` on the GPU box lists every episode's goal and outcome from the run's replay files.
+
+The older procedure, for the nominal course of 2026-11-27, follows.
+
+**The nominal course.** Two cardboard boxes in a 2 m x 2 m area: box 1 centred 0.6 m straight ahead of the start, box 2 0.6 m to its left, both about 30 x 30 cm and at least 20 cm tall. The Gazebo twin is pretrained in `runs/20261127_dreamer_gazebo_course` on the GPU box.
+- 100k steps: 50 % success at 7k steps, 80 % at 13k, 90 % at 34k, then about 90 %.
+- A straight-to-goal controller gets 50 %.
+
+Same session steps as above, with `--configs tb3 tb3_real_course`:
 
 | Run | Command (after `env $R $D`, with `tb3_real_course` in place of `tb3_real`) |
 |---|---|

@@ -1,0 +1,3 @@
+part,from_step,to_step,episodes,goal_rate,median_steps_to_goal
+training 1,0,6552,45,0.756,130
+"demo, mean action",,,10,0.800,122

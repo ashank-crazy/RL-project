@@ -2,11 +2,11 @@
 """Map of the obstacle course: where the robot can go without ending the episode, the demo goals and how a
 demo (eval_only) run did on each of them.
 
-    python scripts/plot_course.py                 # the latest Gazebo rehearsal -> docs/figures/course_map.*
-    python scripts/plot_course.py --demo docs/data/runs/20261127_course_demo_rehearsal \
-        --goals 0.55,0.60 0.80,-0.60 -0.60,0.65 -0.60,-0.60 --name course_map_rehearsal1   # the first, old goal 1
-    python scripts/plot_course.py --config configs/env/real_course_demo.yaml --demo runs/<date>_course_demo \
-        --name course_map_real
+    python scripts/plot_course.py --name course_map_asbuilt      # the current layout and demo goals, no run
+    python scripts/plot_course.py --config configs/env/gazebo_course_demo.yaml --demo runs/<rehearsal> --name ...
+
+The layout has changed over time (configs/env/course_layout.yaml), and a run must be drawn on the layout it ran
+on: redraw an older map with that commit's configs (docs/results.md, "Rebuilding the figures").
 
 An episode ends as a collision when the lidar sees anything closer than task.collision_dist (0.35 m) or the robot
 leaves task.bounds. So the robot's centre can only be where it is at least that far from every box and inside the
@@ -105,12 +105,12 @@ def demo_outcomes(run, sequence, max_steps, success_return):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", default="configs/env/gazebo_course_demo.yaml", help="env config with goal.sequence")
+    p.add_argument("--config", default="configs/env/real_course_demo.yaml", help="env config with goal.sequence")
     p.add_argument("--goals", nargs="+", default=None, metavar="X,Y", help="demo goals instead of goal.sequence")
-    p.add_argument("--demo", default="docs/data/runs/20261128_course_demo_rehearsal2", help="eval_only run, or ''")
+    p.add_argument("--demo", default="", help="eval_only run on --config's layout and goals, or ''")
     p.add_argument("--demo-label", default="Gazebo rehearsal")
     p.add_argument("--demo-short", default="mean action", help="its name on the per-goal lines with --compare")
-    p.add_argument("--compare", default="docs/data/runs/20261128_course_demo_sampled",
+    p.add_argument("--compare", default="",
                    help="a second eval_only run on the same goals, or ''")
     p.add_argument("--compare-short", default="sampled")
     p.add_argument("--margin", type=float, default=None, help="clearance from the boxes (default task.collision_dist)")
@@ -197,7 +197,7 @@ def main():
 
     y_key = 0.84 - step * max(len(seq), 1) - 0.02
     for i, (patch, label) in enumerate([
-            (dict(facecolor=BOX), "cardboard box (30 x 30 cm)"),
+            (dict(facecolor=BOX), "box, {:.0f} x {:.0f} cm".format(100 * max(boxes[0][2:]), 100 * min(boxes[0][2:]))),
             (dict(facecolor=KEEP_OUT), f"closer than {margin:.2f} m to a box:\nthe lidar would end the episode"),
             (dict(facecolor="none", hatch="////", edgecolor=BLOCKED), "free, but walled off by the\nboxes and the bounds"),
             (dict(facecolor="none", edgecolor=TEXT_2, linestyle=(0, (4, 3))), "bounds: leaving them ends the episode")]):
@@ -216,8 +216,10 @@ def main():
         side.set_visible(False)
 
     title = "Obstacle course: where the robot can go, and the demo goals"
-    sub = (f"{share[False]:.1%} of the goals the training sampler drew were walled off; it now skips them"
-           + (f" ({share[True]:.1%} left).\n" if share[True] > 0 else ".\n")
+    walled = (f"{share[False]:.1%} of the goals the training sampler drew were walled off; it now skips them"
+              + (f" ({share[True]:.1%} left)." if share[True] > 0 else ".")) if share[False] > 0 \
+        else "Every goal the training sampler draws can be reached."
+    sub = (walled + "\n"
            + (f"{a.demo_label}: {sum(len(r) for r in outcomes)} episodes, the {len(seq)} goals in turn"
               + (f"; colours: {a.demo_short}" if compare is not None else "") + "." if outcomes else ""))
     fig.text(0.012, 0.975, title, ha="left", va="top", fontsize=11.5, color=TEXT, fontweight="bold")
