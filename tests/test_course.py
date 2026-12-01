@@ -254,7 +254,7 @@ def test_four_goal_demo_is_the_demo_without_goal_3():
         assert _without(four, "task.goal.sequence") == _without(five, "task.goal.sequence")
 
 
-def test_goal3_practice_puts_half_the_goals_at_goal_3():
+def test_goal3_practice_puts_most_goals_at_goals_3_and_5():
     real, practice = load_config("configs/env/real_course.yaml"), load_config("configs/env/real_course_goal3.yaml")
     focus = practice["task"]["goal"]["focus"]
     assert focus["goals"][2] == [-0.70, 0.65] and len(focus["weights"]) == len(focus["goals"])
@@ -274,4 +274,6 @@ def test_goal3_practice_puts_half_the_goals_at_goal_3():
     goals = [env.reset()[1]["goal"] for _ in range(400)]
     env.close()
     near3 = sum(1 for gx, gy in goals if abs(gx + 0.70) <= 0.1 + 1e-9 and abs(gy - 0.65) <= 0.1 + 1e-9)
-    assert 0.42 < near3 / len(goals) < 0.60                 # 0.8 x 10/16 = 50 %, plus a few random goals there
+    assert 0.36 < near3 / len(goals) < 0.54                 # 0.8 x 10/18 = 44 %, plus a few random goals there
+    near5 = sum(1 for gx, gy in goals if abs(gx - 1.10) <= 0.1 + 1e-9 and abs(gy) <= 0.1 + 1e-9)
+    assert 0.15 < near5 / len(goals) < 0.30                 # 0.8 x 5/18 = 22 %

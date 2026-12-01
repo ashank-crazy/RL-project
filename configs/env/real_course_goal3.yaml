@@ -1,4 +1,4 @@
-# Goal-3 practice on the robot: configs/env/real_course.yaml with half of the goals at demo goal 3
+# Goal-3 practice on the robot: configs/env/real_course.yaml with almost half of the goals at demo goal 3
 # (configs/env/goal3_practice.yaml). A fine-tune from the latest course model, one full battery:
 #   train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False
 #     --env.tb3.config configs/env/real_course_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_course_finetune2
