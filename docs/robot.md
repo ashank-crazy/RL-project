@@ -162,7 +162,7 @@ what it shows and how to use it in the report: [results.md](results.md).
 
 ### Obstacle course (after the open-area runs)
 
-**Current procedure (2026-12-01).** Results are in [results.md](results.md#4-real-obstacle-course-2026-12-01).
+**Current procedure (2026-12-02).** Results are in [results.md](results.md#4-real-obstacle-course-2026-12-01).
 
 **The course.** It is in `configs/env/course_layout.yaml`, as built and measured:
 - two 35 x 13 x 25 cm boxes;
@@ -179,12 +179,25 @@ what it shows and how to use it in the report: [results.md](results.md).
    - The box faces should read within about 3 cm of the layout.
    - If box 1 reads off to one side, the robot is turned. Turn it, then stop and start the server again: it takes the start pose and its re-anchor reference when it starts.
 3. **Motors and tunnel.** Run `pi_session.sh motors on` and open the tunnel.
-4. **Fine-tune or resume.** On the GPU box, from the latest model:
-   `--configs tb3 tb3_real_course --run.from_checkpoint runs/20261201_dreamer_course_finetune2 --run.steps <n> --logdir runs/<date>_dreamer_course_finetune3`
-   - Training draws 60 % of its goals from the demo goals.
-   - Resets drive back round the boxes on routes the trainer plans.
-5. **Demo.** Whole rounds of the taped goals, then home:
-   `--script eval_only --env.tb3.config configs/env/real_course_demo.yaml --run.policy_mean True --run.episodes 15 --run.home_at_end True --run.steps 1e5 --run.from_checkpoint <fine-tune> --logdir runs/<date>_course_demo`
+
+   The commands in steps 4 and 5 run on the GPU box in tmux, after
+   `env TB3_REMOTE_HOST=127.0.0.1 CUDA_VISIBLE_DEVICES=<free GPU> .venv/bin/python scripts/train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False`.
+4. **Battery 1: the demo, filmed.** Two rounds of goals 1, 2, 4 and 5 (goal 3 still fails on the robot), with the afternoon model, ending on the mark:
+   `--script eval_only --env.tb3.config configs/env/real_course_demo4.yaml --run.from_checkpoint runs/20261201_dreamer_course_finetune2 --run.policy_mean True --run.episodes 8 --run.home_at_end True --run.steps 1e5 --logdir runs/<date>_course_demo4`
+   - `--run.episodes` counts whole episodes: keep it a multiple of 4, so each round is complete.
+   - Rehearsed in Gazebo on 2026-12-02 (`20261202_course_demo4_rehearsal`): goals 1, 2 and 4 every time (6 of 6), and the robot ended 2.4 cm from the mark. **Goal 5 failed 2 of 2:** the route passed box 1's front-right corner at exactly the 0.35 m collision distance.
+   - On the robot this model reached goal 5 6 of 8 times while training (sampled actions), and both misses were at that same corner. The mean action has not been tried there.
+   - Goal 5 comes last in each round, so a miss doesn't spoil the round. If it misses both times, the video still has goals 1, 2 and 4 twice.
+5. **Battery 2: goal 3, starting from the Gazebo model.**
+   - **Why this model.** In Gazebo on 2026-12-02 the afternoon model (`finetune2`) reached goal 3 0 of 8 times, while the Gazebo model it started from (`20261201_dreamer_gazebo_course3`) reached it 4 of 4 with the current layout. So the robot fine-tune lost goal 3. Its first 4.2k steps ran on the old layout, where heading back-left ended in a collision with box 2 or by leaving the area at x = -1.0.
+   1. **Test the Gazebo model on goal 3, no learning** (about 5 min):
+      `--script eval_only --env.tb3.config configs/env/real_course_demo_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_gazebo_course3 --run.policy_mean True --run.episodes 3 --run.home_at_end True --run.steps 1e5 --logdir runs/<date>_goal3_test_course3`
+      - If it reaches goal 3, that points to the old layout rather than the real motors as the cause of the robot's goal-3 failures. Either result is worth a line in the report.
+   2. **Goal-3 practice** from the same model, with 44 % of the goals at goal 3 and 22 % at goal 5 (`configs/env/goal3_practice.yaml`; the usual course fine-tune gives them 25 % and 18 %):
+      `--env.tb3.config configs/env/real_course_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_gazebo_course3 --run.steps 6000 --logdir runs/<date>_dreamer_course_goal3`
+   3. **Check.** `python scripts/analyse_episodes.py runs/<date>_dreamer_course_goal3` on the GPU box lists every goal-3 and goal-5 try. If the robot reached goal 3 in most of its last tries, run one round of all five goals with the new model: the demo command with `configs/env/real_course_demo.yaml`, `--run.episodes 5` and `--run.from_checkpoint runs/<date>_dreamer_course_goal3`. Otherwise goal 3 stays "works in simulation".
+   - Rehearsed in Gazebo on 2026-12-02 from `finetune2` (`20261202_goal3_practice_rehearsal`, 2.5k steps): it trained, saved its checkpoint and stopped itself at `--run.steps`, and the routed returns worked.
+   - For a fine-tune on the usual goal mix (60 % demo goals), leave out `--env.tb3.config`.
 6. **Home and analysis.**
    - `scripts/go_home.py` drives the robot back to the mark at any time, for example after a training run that stopped part-way through an episode.
    - `scripts/analyse_episodes.py` on the GPU box lists every episode's goal and outcome from the run's replay files.

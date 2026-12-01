@@ -1,7 +1,10 @@
-# Goal-3 practice on the robot: configs/env/real_course.yaml with almost half of the goals at demo goal 3
-# (configs/env/goal3_practice.yaml). A fine-tune from the latest course model, one full battery:
+# Goal-3 practice on the robot: configs/env/real_course.yaml with 44 % of the goals at demo goal 3 and 22 % at goal 5
+# (configs/env/goal3_practice.yaml). A fine-tune from the Gazebo course model, one full battery:
 #   train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False
-#     --env.tb3.config configs/env/real_course_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_course_finetune2
+#     --env.tb3.config configs/env/real_course_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_gazebo_course3
 #     --run.steps 6000 --logdir runs/<date>_dreamer_course_goal3
-# Then `scripts/analyse_episodes.py` on it gives goal 3's success over the block.
+# Why that model, not the afternoon fine-tune 20261201_dreamer_course_finetune2: in Gazebo on 2026-12-02 the
+# fine-tune reached goal 3 0 of 8 times and course3 4 of 4 (docs/results.md, section 4). Test course3 on goal 3
+# first with configs/env/real_course_demo_goal3.yaml (docs/robot.md). Afterwards `scripts/analyse_episodes.py`
+# lists every goal-3 and goal-5 try.
 base: [configs/env/real_course.yaml, configs/env/goal3_practice.yaml]
