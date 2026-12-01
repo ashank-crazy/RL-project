@@ -4,7 +4,7 @@
 # the boxes: it can't be reached at all (docs/results.md, "Obstacle course").
 #   1. ( 0.00, -0.75)  to the right, open floor: a quarter turn, the warm-up
 #   2. ( 0.80, -0.60)  ahead-right, past the box in front
-#   3. (-0.60,  0.65)  back-left, past the box on the left
+#   3. (-0.70,  0.65)  back-left, past the box on the left (was -0.60 until box 2 moved out on 2026-12-01)
 #   4. (-0.60, -0.60)  back-right, open floor
 #   5. ( 1.10,  0.00)  straight ahead behind box 1 (added 2026-12-01): it has to go round box 1 on the right
 # Run with the trained policy and no learning, whole rounds, ending back on the start mark, e.g.
@@ -18,6 +18,6 @@ task:
     sequence:
       - [0.00, -0.75]
       - [0.80, -0.60]
-      - [-0.60, 0.65]
+      - [-0.70, 0.65]
       - [-0.60, -0.60]
       - [1.10, 0.00]

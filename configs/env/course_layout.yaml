@@ -4,9 +4,11 @@
 #
 # As built in the lab on 2026-12-01 and measured with the robot's lidar from the start: two cardboard boxes of
 # 35 x 13 x 25 cm (taller than the lidar), light-coloured.
-#   box 1, ahead:     35 cm side facing the robot, front face 0.48 m ahead (back face 0.61 m), centred on the robot
-#   box 2, the left:  35 cm side along the robot, inner face 0.47 m to the left, from 0.21 m behind to 0.15 m ahead
-# The floor is clear from 1.0 m behind to about 1.9 m ahead and 1.0 m to each side (bounds plus the robot).
+#   box 1, ahead:     35 cm side facing the robot, front face 0.49 m ahead (back face 0.62 m), centred on the robot
+#   box 2, the left:  35 cm side along the robot, inner face 0.57 m to the left, from 0.25 m behind to 0.10 m ahead
+#                     (moved 11 cm further out on 2026-12-01 evening: at 0.46 m the robot, turning round at the start
+#                     to head back-left, drifted to within the 0.35 m collision distance of it)
+# The floor is clear from about 1.5 m behind to about 1.9 m ahead and 1.0 m to each side (bounds plus the robot).
 # Until 2026-12-01 the layout was nominal (two 30 x 30 cm boxes centred 0.6 m ahead and 0.6 m left, bounds +-1.0);
 # the Gazebo course model 20261127_dreamer_gazebo_course was trained on that.
 #
@@ -17,10 +19,11 @@ remote:
 task:
   reset_route: true            # drive back round the boxes: the trainer sends waypoints (reach.py path_from)
   max_steps: 400               # was 300: going round box 1 to the goal behind it is ~1.6 m plus ~180 deg of turns
-  bounds: [-1.0, 1.6, -1.0, 1.0]   # 1.6 ahead: room to drive round box 1 to the goal behind it
+  bounds: [-1.3, 1.6, -1.0, 1.0]   # 1.6 ahead: room to drive round box 1 to the goal behind it; 1.3 behind (was 1.0):
+                                   # on the robot the way to goal 3 overshot x = -1.0 before turning (2026-12-01)
   obstacles:                   # [centre x, centre y, size along x, size along y], metres
-    - [0.545, 0.0, 0.13, 0.35]     # box 1, straight ahead
-    - [-0.03, 0.535, 0.35, 0.13]   # box 2, on the left
+    - [0.555, 0.02, 0.13, 0.35]    # box 1, straight ahead
+    - [-0.075, 0.635, 0.35, 0.13]  # box 2, on the left
   obstacle_height: 0.25        # Gazebo only
   goal:
     box: [-0.8, 1.4, -0.8, 0.8]
@@ -34,9 +37,9 @@ task:
       goals:                   # = goal.sequence of configs/env/real_course_demo.yaml
         - [0.00, -0.75]
         - [0.80, -0.60]
-        - [-0.60, 0.65]
+        - [-0.70, 0.65]
         - [-0.60, -0.60]
         - [1.10, 0.00]
       # the hard ones more often (2026-12-01 Gazebo rehearsal: goal 5 cut box 1's back corner 3 of 3 times
       # after equal practice, and goal 3 had stalled on the robot)
-      weights: [1, 1, 2, 1, 4]
+      weights: [1, 1, 4, 1, 3]   # goal 3: 0 of 3 in the first robot fine-tune (2026-12-01), goal 5: 4 of 6
