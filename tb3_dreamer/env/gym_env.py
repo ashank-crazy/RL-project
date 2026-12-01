@@ -116,6 +116,18 @@ class TurtleBot3NavEnv(gym.Env):
         box = g["box"]
         min_dist = float(g.get("min_dist", 0.0))
         clearance = float(g.get("obstacle_clearance", 0.0))
+        focus = g.get("focus") or {}
+        if focus.get("goals") and self.np_random.uniform() < float(focus.get("prob", 0.0)):
+            # extra practice on chosen spots (e.g. the demo goals), each jittered by up to `jitter` m
+            goals, jitter = focus["goals"], float(focus.get("jitter", 0.0))
+            for _ in range(50):
+                gx, gy = goals[self.np_random.integers(len(goals))]
+                x = float(gx) + self.np_random.uniform(-jitter, jitter)
+                y = float(gy) + self.np_random.uniform(-jitter, jitter)
+                if reach is not None and not reach.reachable(x, y, radius):
+                    continue
+                if self.bridge.is_free(x, y) and math.hypot(x - start[0], y - start[1]) >= min_dist:
+                    return [x, y]
         best = None
         for _ in range(200):
             x = self.np_random.uniform(box[0], box[1])

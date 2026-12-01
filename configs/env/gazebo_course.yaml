@@ -1,4 +1,10 @@
-# Obstacle course in Gazebo: the Gazebo task (configs/env/gazebo.yaml) with the boxes and the 2 m x 2 m area of
+# Obstacle course in Gazebo: the Gazebo task (configs/env/gazebo.yaml) with the boxes and the area of
 # configs/env/course_layout.yaml. Start the sim with the boxes spawned:
 #   DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml bash scripts/sim/podman_sim.sh up
 base: [configs/env/gazebo.yaml, configs/env/course_layout.yaml]
+
+task:
+  start:
+    # The real robot's drive-back reset stops within 3 cm of the start (auto_reset.pos_tol) while Gazebo's
+    # teleport is exact; start each episode up to 3 cm off so the policy learns to start from either.
+    box: [-0.03, 0.03, -0.03, 0.03]

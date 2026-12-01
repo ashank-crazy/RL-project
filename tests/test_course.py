@@ -23,7 +23,11 @@ def test_course_configs_inherit_task_and_layout():
         # everything else comes from the parent: speeds, lidar, rewards, the remote endpoint, start pose
         assert cfg["control"] == base["control"] and cfg["obs"] == base["obs"]
         assert cfg["remote"] == base["remote"] and cfg["task"]["reward"] == base["task"]["reward"]
-        assert cfg["task"]["start"] == base["task"]["start"]
+        start = dict(cfg["task"]["start"])
+        if name == "gazebo_course":   # the Gazebo course jitters the start by up to 3 cm, like the robot's resets
+            assert start.pop("box") == [-0.03, 0.03, -0.03, 0.03]
+            start["box"] = base["task"]["start"]["box"]
+        assert start == base["task"]["start"]
 
 
 def test_course_goals_stay_clear_of_the_boxes():
@@ -109,3 +113,44 @@ def test_unreachable_sequence_goal_warns_once():
         env.reset()
         env.reset()    # the same unreachable goal again: no second warning
     env.close()
+
+
+def test_course_layout_as_built_reaches_every_demo_goal_and_goal_5_needs_the_detour():
+    from tb3_dreamer.env.reach import ReachMap
+    t = load_config("configs/env/real_course_demo.yaml")["task"]
+    seq = t["goal"]["sequence"]
+    assert seq[-1] == [1.10, 0.00]                   # goal 5: straight ahead, behind box 1
+    reach = ReachMap(t["bounds"], t["obstacles"], t["goal"]["path_clearance"], t["start"]["pose"][:2])
+    assert all(reach.reachable(g[0], g[1], t["goal_radius"]) for g in seq)
+    # with the old +-1.0 m bounds there is no way round box 1 to it
+    old = ReachMap([-1.0, 1.0, -1.0, 1.0], t["obstacles"], t["goal"]["path_clearance"], (0.0, 0.0))
+    assert not old.reachable(1.10, 0.00, t["goal_radius"])
+    # the focus goals are the demo goals
+    assert t["goal"]["focus"]["goals"] == seq
+
+
+def test_focus_goals_are_drawn_near_the_chosen_spots():
+    cfg = course_mock_cfg(True)
+    spots = [[-0.6, 0.65], [0.8, -0.6]]
+    cfg["task"]["goal"]["focus"] = {"prob": 1.0, "jitter": 0.1, "goals": spots}
+    env = TurtleBot3NavEnv(cfg, seed=0)
+    goals = [env.reset()[1]["goal"] for _ in range(60)]
+    env.close()
+    near = [min(max(abs(gx - sx), abs(gy - sy)) for sx, sy in spots) for gx, gy in goals]
+    assert max(near) <= 0.1 + 1e-9
+    assert {min(range(2), key=lambda i: abs(gx - spots[i][0])) for gx, _ in goals} == {0, 1}   # both spots used
+
+    cfg["task"]["goal"]["focus"]["prob"] = 0.0      # off: the usual random goals
+    env = TurtleBot3NavEnv(cfg, seed=0)
+    goals = [env.reset()[1]["goal"] for _ in range(60)]
+    env.close()
+    assert sum(1 for gx, gy in goals if min(max(abs(gx - sx), abs(gy - sy)) for sx, sy in spots) <= 0.1) < 30
+
+
+def test_focus_goals_that_no_path_reaches_are_skipped():
+    cfg = course_mock_cfg(True)
+    cfg["task"]["goal"]["focus"] = {"prob": 1.0, "jitter": 0.05, "goals": [[0.55, 0.60]]}   # walled off
+    env = TurtleBot3NavEnv(cfg, seed=0)
+    goals = [env.reset()[1]["goal"] for _ in range(20)]
+    env.close()
+    assert all(not (gx > 0.45 and gy > 0.45) for gx, gy in goals)   # fell back to random reachable goals

@@ -60,6 +60,10 @@ def load_configs():
     configs["defaults"]["run"].setdefault("from_checkpoint_regex", "")
     # Ours: act with the policy's mean action instead of a sample (eval_only demos; see use_policy_mean).
     configs["defaults"]["run"].setdefault("policy_mean", False)
+    # Ours, eval_only demos (tb3_dreamer/dreamer/demo.py): stop after this many complete episodes (0: run.steps
+    # only, as DreamerV3 does), and drive the robot back to its start mark at the end.
+    configs["defaults"]["run"].setdefault("episodes", 0)
+    configs["defaults"]["run"].setdefault("home_at_end", False)
     configs.update(overlay)
     return configs
 
@@ -166,6 +170,17 @@ def use_policy_mean():
     dv3_agent.sample = lambda xs: jax.tree.map(lambda x: x.pred(), xs)
 
 
+def drive_home(config):
+    """End of a demo: drive the robot back to the start pose of the run's env config (tb3_dreamer/env/home.py)."""
+    import math
+
+    from tb3_dreamer.env.home import go_home
+
+    tb3 = dict(config.env.get("tb3", {}))
+    x, y, yaw = go_home(tb3["config"], tb3.get("overrides"))
+    print(f"[home] robot back at x {x:+.3f} m, y {y:+.3f} m, heading {math.degrees(yaw):+.1f} deg", flush=True)
+
+
 def main(argv=None):
     global _original_make_env
     import elements
@@ -194,6 +209,8 @@ def main(argv=None):
             raise SystemExit("--run.policy_mean is for --script eval_only: training needs sampled actions")
         use_policy_mean()
         print("Acting with the policy's mean action (no sampling)")
+    if (config.run.episodes or config.run.home_at_end) and config.script != "eval_only":
+        raise SystemExit("--run.episodes and --run.home_at_end are for --script eval_only demos")
 
     if "JOB_COMPLETION_INDEX" in os.environ:
         config = config.update(replica=int(os.environ["JOB_COMPLETION_INDEX"]))
@@ -253,6 +270,16 @@ def main(argv=None):
             bind(dm.make_stream, config),
             bind(dm.make_logger, config),
             args)
+    elif config.script == "eval_only" and (args.episodes or args.home_at_end):
+        from tb3_dreamer.dreamer.demo import eval_episodes
+
+        eval_episodes(
+            bind(dm.make_agent, config),
+            bind(make_env, config),
+            bind(dm.make_logger, config),
+            args,
+            episodes=int(args.episodes) if args.episodes else 2 ** 62,
+            on_finish=bind(drive_home, config) if args.home_at_end else None)
     elif config.script == "eval_only":
         embodied.run.eval_only(
             bind(dm.make_agent, config),

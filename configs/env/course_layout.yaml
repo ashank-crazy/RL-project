@@ -1,23 +1,36 @@
 # Obstacle course layout, shared by configs/env/gazebo_course.yaml and configs/env/real_course.yaml (each lists
-# this file under `base:`). Coordinates are metres from the start pose: the robot starts at (0, 0) facing +x.
+# this file under `base:`). Coordinates are metres from the start pose: the robot starts at (0, 0) facing +x
+# (x forward, y to the robot's left), measured from the middle of its wheel axle.
 #
-# On the lab floor: a clear 2 m x 2 m area of hard floor, the robot in the middle facing +x, and two cardboard
-# boxes about 30 x 30 cm and at least 20 cm tall (above the lidar), light-coloured, not glossy:
-#   box 1: centre 0.6 m straight ahead of the robot      box 2: centre 0.6 m to the robot's left
-# With 2.5 m x 2.5 m of floor, widen bounds to +-1.25 and the goal box to +-1.05 (about twice the goal area).
+# As built in the lab on 2026-12-01 and measured with the robot's lidar from the start: two cardboard boxes of
+# 35 x 13 x 25 cm (taller than the lidar), light-coloured.
+#   box 1, ahead:     35 cm side facing the robot, front face 0.48 m ahead (back face 0.61 m), centred on the robot
+#   box 2, the left:  35 cm side along the robot, inner face 0.47 m to the left, from 0.21 m behind to 0.15 m ahead
+# The floor is clear from 1.0 m behind to about 1.9 m ahead and 1.0 m to each side (bounds plus the robot).
+# Until 2026-12-01 the layout was nominal (two 30 x 30 cm boxes centred 0.6 m ahead and 0.6 m left, bounds +-1.0);
+# the Gazebo course model 20261127_dreamer_gazebo_course was trained on that.
 #
-# The agent never sees this list: it only has the lidar. The list keeps random goals clear of the boxes and
-# tells the Gazebo sim where to put them (scripts/sim/spawn_obstacles.py).
+# The agent never sees this list: it only has the lidar. The list keeps random goals clear of the boxes, skips
+# goals no path reaches, and tells the Gazebo sim where to put the boxes (scripts/sim/spawn_obstacles.py).
 task:
-  max_steps: 300
-  bounds: [-1.0, 1.0, -1.0, 1.0]
-  obstacles:             # [centre x, centre y, size along x, size along y], metres
-    - [0.6, 0.0, 0.3, 0.3]   # straight ahead: blocks the direct path to goals ahead
-    - [0.0, 0.6, 0.3, 0.3]   # to the left
-  obstacle_height: 0.3   # Gazebo only
+  max_steps: 400               # was 300: going round box 1 to the goal behind it is ~1.6 m plus ~180 deg of turns
+  bounds: [-1.0, 1.6, -1.0, 1.0]   # 1.6 ahead: room to drive round box 1 to the goal behind it
+  obstacles:                   # [centre x, centre y, size along x, size along y], metres
+    - [0.545, 0.0, 0.13, 0.35]     # box 1, straight ahead
+    - [-0.03, 0.535, 0.35, 0.13]   # box 2, on the left
+  obstacle_height: 0.25        # Gazebo only
   goal:
-    box: [-0.8, 0.8, -0.8, 0.8]
+    box: [-0.8, 1.4, -0.8, 0.8]
     min_dist: 0.55
-    obstacle_clearance: 0.4   # m from any box edge: room to reach the goal without the lidar tripping 0.35 m
-    require_path: true        # skip goals the robot can't get to: the two boxes and the bounds wall off a pocket
-    path_clearance: 0.40      # between the boxes (tb3_dreamer/env/reach.py); 0.35 m collision distance + 5 cm
+    obstacle_clearance: 0.4    # m from any box edge: room to reach the goal without the lidar tripping 0.35 m
+    require_path: true         # skip goals no path reaches (tb3_dreamer/env/reach.py)
+    path_clearance: 0.40       # 0.35 m collision distance + 5 cm
+    focus:                     # extra practice: half the goals are the demo goals, each jittered by up to 10 cm
+      prob: 0.5
+      jitter: 0.10
+      goals:                   # = goal.sequence of configs/env/real_course_demo.yaml
+        - [0.00, -0.75]
+        - [0.80, -0.60]
+        - [-0.60, 0.65]
+        - [-0.60, -0.60]
+        - [1.10, 0.00]
