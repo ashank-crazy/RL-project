@@ -134,8 +134,11 @@ class TurtleBot3NavEnv(gym.Env):
         if focus.get("goals") and self.np_random.uniform() < float(focus.get("prob", 0.0)):
             # extra practice on chosen spots (e.g. the demo goals), each jittered by up to `jitter` m
             goals, jitter = focus["goals"], float(focus.get("jitter", 0.0))
+            weights = np.asarray(focus.get("weights") or [1.0] * len(goals), dtype=float)
+            if len(weights) != len(goals):
+                raise ValueError("task.goal.focus.weights needs one weight per goal")
             for _ in range(50):
-                gx, gy = goals[self.np_random.integers(len(goals))]
+                gx, gy = goals[self.np_random.choice(len(goals), p=weights / weights.sum())]
                 x = float(gx) + self.np_random.uniform(-jitter, jitter)
                 y = float(gy) + self.np_random.uniform(-jitter, jitter)
                 if reach is not None and not reach.reachable(x, y, radius):

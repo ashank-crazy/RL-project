@@ -212,3 +212,20 @@ def test_env_sends_the_way_back_with_the_reset():
     cfg["task"]["reset_route"] = False                         # off: plain resets
     assert TurtleBot3NavEnv(cfg, bridge=RoutedMock(cfg, seed=0), seed=0).return_route([0, 0, 0]) is None
     env.close()
+
+
+def test_focus_weights_pick_the_heavier_goal_more_often():
+    cfg = course_mock_cfg(True)
+    spots = [[-0.6, -0.6], [0.0, -0.75]]
+    cfg["task"]["goal"]["focus"] = {"prob": 1.0, "jitter": 0.0, "goals": spots, "weights": [1, 4]}
+    env = TurtleBot3NavEnv(cfg, seed=0)
+    goals = [list(env.reset()[1]["goal"]) for _ in range(200)]
+    env.close()
+    heavy = sum(1 for g in goals if g == spots[1])
+    assert 0.7 < heavy / len(goals) < 0.9                  # 4/5 expected
+    assert t_course_focus_weights_match_goals()
+
+
+def t_course_focus_weights_match_goals():
+    f = load_config("configs/env/course_layout.yaml")["task"]["goal"]["focus"]
+    return len(f["weights"]) == len(f["goals"])

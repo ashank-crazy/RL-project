@@ -28,8 +28,8 @@ task:
     obstacle_clearance: 0.4    # m from any box edge: room to reach the goal without the lidar tripping 0.35 m
     require_path: true         # skip goals no path reaches (tb3_dreamer/env/reach.py)
     path_clearance: 0.40       # 0.35 m collision distance + 5 cm
-    focus:                     # extra practice: half the goals are the demo goals, each jittered by up to 10 cm
-      prob: 0.5
+    focus:                     # extra practice: 60 % of the goals are the demo goals, each jittered by up to 10 cm
+      prob: 0.6
       jitter: 0.10
       goals:                   # = goal.sequence of configs/env/real_course_demo.yaml
         - [0.00, -0.75]
@@ -37,3 +37,6 @@ task:
         - [-0.60, 0.65]
         - [-0.60, -0.60]
         - [1.10, 0.00]
+      # the hard ones more often (2026-12-01 Gazebo rehearsal: goal 5 cut box 1's back corner 3 of 3 times
+      # after equal practice, and goal 3 had stalled on the robot)
+      weights: [1, 1, 2, 1, 4]
