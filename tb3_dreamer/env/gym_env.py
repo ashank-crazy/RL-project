@@ -51,6 +51,7 @@ class TurtleBot3NavEnv(gym.Env):
         self.episode_count = 0
         self._reach_cache = {}      # ReachMap per start position (task.goal.require_path)
         self._warned_goals = set()
+        self._last_pose = None      # where the last episode left the robot: the drive back starts there
         if seed is not None:
             super().reset(seed=seed)
 
@@ -97,6 +98,19 @@ class TurtleBot3NavEnv(gym.Env):
                 cache.clear()
             cache[key] = ReachMap(bounds, boxes, float(g.get("path_clearance", t["collision_dist"])), start[:2])
         return cache[key]
+
+    def return_route(self, start, pose=None):
+        """Waypoints for driving back to `start` from `pose` (default: where the last episode ended) around the
+        boxes in task.obstacles, for a robot server that drives back (task.reset_route, accepts_via). [] when the
+        straight line is clear, None when it does not apply."""
+        t = self.cfg["task"]
+        pose = self._last_pose if pose is None else pose
+        if not t.get("reset_route") or not getattr(self.bridge, "accepts_via", False) or pose is None:
+            return None
+        reach = self._reach_map(start)
+        if reach is None:
+            return None
+        return [list(w) for w in reach.path_from(pose[0], pose[1])[:-1]]
 
     def _sample_goal(self, start):
         g = self.cfg["task"]["goal"]
@@ -150,7 +164,9 @@ class TurtleBot3NavEnv(gym.Env):
         options = options or {}
         start = options.get("start") or self._sample_start()
         goal = options.get("goal") or self._sample_goal(start)
-        raw = self.bridge.reset(start, goal)
+        via = self.return_route(start)
+        raw = self.bridge.reset(start, goal, via=via) if via else self.bridge.reset(start, goal)
+        self._last_pose = None if raw.pose is None else list(raw.pose)
         obs, info = self.task.reset(raw, goal)
         self._front_min = info["front_min"]
         self._stale = bool(raw.stale)
@@ -164,6 +180,7 @@ class TurtleBot3NavEnv(gym.Env):
         v, w = self.task.action_to_cmd(action)
         v, w, flagged = self.task.safety_filter(v, w, self._front_min, self._stale)
         raw = self.bridge.step(v, w)
+        self._last_pose = None if raw.pose is None else list(raw.pose)
         obs, reward, terminated, truncated, info = self.task.step(raw, (v, w))
         info["safety_stop"] = flagged
         info["cmd"] = (v, w)

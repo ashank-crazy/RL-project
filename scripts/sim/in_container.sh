@@ -29,14 +29,15 @@ sleep 2
 # does not wait for the client, each 0.1 s step then lasts several sim-seconds (the robot overshoots).
 ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:="${DD_SIM_WORLD:-arena.world}" &
 LAUNCH=$!
+# DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml adds that config's task.obstacles to the world as boxes. First,
+# so that the robot server (in real mode) takes its re-anchor reference scans with the boxes there, as on the floor.
+if [[ -n "${DD_SIM_OBSTACLES:-}" ]]; then
+  /usr/bin/python3 scripts/sim/spawn_obstacles.py "$DD_SIM_OBSTACLES" || echo "in_container: spawning the boxes failed"
+fi
 # DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml rehearses the real robot: drive-back resets, real limits.
 /usr/bin/python3 -m tb3_dreamer.robot_server --config "${DD_SIM_SERVER_CONFIG:-configs/robot_server/gazebo.yaml}" \
   --port "$PORT" &
 SERVER=$!
-# DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml adds that config's task.obstacles to the world as boxes.
-if [[ -n "${DD_SIM_OBSTACLES:-}" ]]; then
-  /usr/bin/python3 scripts/sim/spawn_obstacles.py "$DD_SIM_OBSTACLES" &
-fi
 
 trap 'kill -INT $SERVER $LAUNCH 2>/dev/null' INT TERM
 wait -n "$SERVER" "$LAUNCH"

@@ -10,6 +10,9 @@ from tb3_dreamer.env.core import RawObs
 class RobotBridge(abc.ABC):
     """Commands a robot and reads its sensors. One instance = one robot."""
 
+    # True if reset() takes `via`: waypoints for a robot that drives back to the start (the robot server)
+    accepts_via = False
+
     @abc.abstractmethod
     def reset(self, start_pose, goal_xy) -> RawObs:
         """Put the robot at `start_pose` (x, y, yaw) and mark `goal_xy`, then observe.

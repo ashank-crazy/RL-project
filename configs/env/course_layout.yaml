@@ -12,7 +12,10 @@
 #
 # The agent never sees this list: it only has the lidar. The list keeps random goals clear of the boxes, skips
 # goals no path reaches, and tells the Gazebo sim where to put the boxes (scripts/sim/spawn_obstacles.py).
+remote:
+  timeout_s: 180.0             # a drive-back reset round a box, plus the re-anchor drive, can take ~2 x 75 s
 task:
+  reset_route: true            # drive back round the boxes: the trainer sends waypoints (reach.py path_from)
   max_steps: 400               # was 300: going round box 1 to the goal behind it is ~1.6 m plus ~180 deg of turns
   bounds: [-1.0, 1.6, -1.0, 1.0]   # 1.6 ahead: room to drive round box 1 to the goal behind it
   obstacles:                   # [centre x, centre y, size along x, size along y], metres

@@ -24,7 +24,8 @@ def test_go_home_resets_to_the_start_pose_then_stops(monkeypatch):
     monkeypatch.setenv("TB3_REMOTE_PORT", str(server.port))
     x, y, yaw = go_home("configs/env/real_course.yaml")
     assert seen == [([0.0, 0.0, 0.0], None)]
-    assert server.requests == ["info", "reset", "stop"]
+    # the course plans a way back round the boxes: it reads the pose first (a zero-velocity step)
+    assert server.requests == ["info", "step", "reset", "stop"]
     assert math.hypot(x, y) < 1e-6 and abs(yaw) < 1e-6
 
 

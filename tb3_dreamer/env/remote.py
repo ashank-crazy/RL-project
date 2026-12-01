@@ -12,6 +12,7 @@ from tb3_dreamer.wire import recv_msg, send_msg
 
 
 class RemoteBridge(RobotBridge):
+    accepts_via = True
     def __init__(self, cfg: dict):
         r = cfg.get("remote", {})
         # Where the server is depends on the machine, not the experiment: TB3_REMOTE_HOST / TB3_REMOTE_PORT
@@ -73,12 +74,14 @@ class RemoteBridge(RobotBridge):
             return self._call(msg)
 
     # ----- RobotBridge --------------------------------------------------
-    def reset(self, start_pose, goal_xy) -> RawObs:
+    def reset(self, start_pose, goal_xy, via=None) -> RawObs:
         msg = {
             "cmd": "reset",
             "start": None if start_pose is None else [float(x) for x in start_pose],
             "goal": None if goal_xy is None else [float(x) for x in goal_xy],
         }
+        if via:   # waypoints for the drive back (robot server >= 2026-12-01; older ones ignore the key)
+            msg["via"] = [[float(w[0]), float(w[1])] for w in via]
         return RawObs.from_dict(self._call_retry(msg)["obs"])
 
     def step(self, v: float, w: float) -> RawObs:

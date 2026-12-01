@@ -22,7 +22,10 @@ def test_course_configs_inherit_task_and_layout():
         assert cfg["task"]["goal"]["box"] == layout["goal"]["box"]
         # everything else comes from the parent: speeds, lidar, rewards, the remote endpoint, start pose
         assert cfg["control"] == base["control"] and cfg["obs"] == base["obs"]
-        assert cfg["remote"] == base["remote"] and cfg["task"]["reward"] == base["task"]["reward"]
+        remote = dict(cfg["remote"])
+        assert remote.pop("timeout_s") == 180.0        # resets round the boxes take longer
+        assert remote == {k: v for k, v in base["remote"].items() if k != "timeout_s"}
+        assert cfg["task"]["reward"] == base["task"]["reward"]
         start = dict(cfg["task"]["start"])
         if name == "gazebo_course":   # the Gazebo course jitters the start by up to 3 cm, like the robot's resets
             assert start.pop("box") == [-0.03, 0.03, -0.03, 0.03]
@@ -154,3 +157,58 @@ def test_focus_goals_that_no_path_reaches_are_skipped():
     goals = [env.reset()[1]["goal"] for _ in range(20)]
     env.close()
     assert all(not (gx > 0.45 and gy > 0.45) for gx, gy in goals)   # fell back to random reachable goals
+
+
+def _legs_clear(points, boxes, clearance):
+    from tb3_dreamer.env.reach import box_distance
+    for (ax, ay), (bx, by) in zip(points[:-1], points[1:]):
+        for t in [i / 40 for i in range(41)]:
+            if box_distance(ax + t * (bx - ax), ay + t * (by - ay), boxes) < clearance:
+                return False
+    return True
+
+
+def test_way_back_from_behind_box_1_goes_round_it():
+    from tb3_dreamer.env.reach import ReachMap
+    t = load_config("configs/env/real_course.yaml")["task"]
+    clearance = t["goal"]["path_clearance"]
+    reach = ReachMap(t["bounds"], t["obstacles"], clearance, (0.0, 0.0))
+    path = reach.path_from(1.10, 0.00)
+    assert path[-1] == (0.0, 0.0) and len(path) >= 2          # waypoints, then the start
+    assert min(y for _, y in path) < -0.5                     # round box 1 on its right side
+    assert _legs_clear([(1.10, 0.00)] + path, t["obstacles"], clearance - 0.03)
+    # from open floor the straight line is clear: no waypoints before the start
+    assert reach.path_from(-0.60, -0.60) == [(0.0, 0.0)]
+    # from closer to a box than the clearance (a collision): first to free space, then home
+    path = reach.path_from(0.40, -0.25)
+    assert _legs_clear(path, t["obstacles"], clearance - 0.03)
+
+
+def test_env_sends_the_way_back_with_the_reset():
+    from tb3_dreamer.env.mock import MockBridge
+
+    class RoutedMock(MockBridge):
+        accepts_via = True
+
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.vias = []
+
+        def reset(self, start_pose, goal_xy, via=None):
+            self.vias.append(via)
+            return super().reset(start_pose, goal_xy)
+
+    cfg = course_mock_cfg(True)
+    cfg["task"]["reset_route"] = True
+    bridge = RoutedMock(cfg, seed=0)
+    env = TurtleBot3NavEnv(cfg, bridge=bridge, seed=0)
+    env.reset()
+    assert bridge.vias == [None]                               # nothing to come back from yet
+    env._last_pose = [1.0, -0.2, 0.0]                          # as if an episode ended behind box 1 (old layout)
+    route = env.return_route([0.0, 0.0, 0.0])
+    assert route and min(y for _, y in route) < -0.4
+    env.reset(options={"start": [0.0, 0.0, 0.0]})
+    assert bridge.vias[-1] == route
+    cfg["task"]["reset_route"] = False                         # off: plain resets
+    assert TurtleBot3NavEnv(cfg, bridge=RoutedMock(cfg, seed=0), seed=0).return_route([0, 0, 0]) is None
+    env.close()

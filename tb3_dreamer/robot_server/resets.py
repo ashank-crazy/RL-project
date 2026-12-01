@@ -3,8 +3,7 @@
 import math
 import time
 
-from tb3_dreamer.robot_server.node import wrap_angle
-from tb3_dreamer.robot_server.scanmatch import ReAnchor
+from tb3_dreamer.robot_server.scanmatch import ReAnchor, wrap_angle   # pure math: testable without ROS
 
 
 class GazeboReset:
@@ -57,7 +56,8 @@ class GazeboReset:
         res = self._call(self._set_state, req)
         return bool(res is not None and res.success)
 
-    def reset(self, start, goal):
+    def reset(self, start, goal, via=None):
+        # `via` (waypoints for driving back) does not apply: the robot is teleported
         node = self.node
         node.stop()
         t0 = node.now()
@@ -98,6 +98,7 @@ class RealReset:
         self.w_turn = float(c.get("w_turn", 0.8))
         self.k_heading = float(c.get("k_heading", 1.5))
         self.pos_tol = float(c.get("pos_tol", 0.10))
+        self.via_tol = float(c.get("via_tol", 0.10))   # how close to pass each waypoint of `via`
         self.yaw_tol = float(c.get("yaw_tol", 0.15))
         self.timeout = float(c.get("timeout_s", 45.0))
         self.backup_dist = float(c.get("backup_dist", 0.30))
@@ -127,7 +128,9 @@ class RealReset:
         n = 0 if self.reanchor.ref is None else len(self.reanchor.ref)
         node.get_logger().info("re-anchor: reference from %d scans at the start pose, %d points" % (self.ref_scans, n))
 
-    def reset(self, start, goal):
+    def reset(self, start, goal, via=None):
+        """Drive back to `start`. `via`, if given, is a list of [x, y] waypoints to pass on the way (the trainer
+        plans them around obstacles it knows; this controller only turns away from what is straight ahead)."""
         node = self.node
         node.stop()
         if self.mode == "none":
@@ -140,6 +143,12 @@ class RealReset:
         deadline = time.monotonic() + self.timeout
         if node.front_min(self.front_cone) < self.backup_dist:
             self._backup()
+        if via:
+            node.get_logger().info("auto-reset: via %s" % ", ".join("(%.2f, %.2f)" % (w[0], w[1]) for w in via))
+        for w in via or []:
+            if not self._go_to(float(w[0]), float(w[1]), deadline, tol=self.via_tol):
+                node.get_logger().warn("auto-reset: could not reach waypoint (%.2f, %.2f)" % (w[0], w[1]))
+                break
         reached = self._go_to(start[0], start[1], deadline)
         if reached:
             self._face(start[2], deadline)
@@ -150,7 +159,8 @@ class RealReset:
             dx, dy, dyaw = self.drift_test
             node.set_pose((p[0] + dx, p[1] + dy, p[2] + math.radians(dyaw)))
         if self.reanchor is not None and self.reanchor.ref is not None:
-            self._reanchor(start, deadline)
+            # its own time budget: a long way back via waypoints may have used most of the first one
+            self._reanchor(start, time.monotonic() + self.timeout)
         node.stop()
         node.sleep(0.3)
         return node.observe(self.stale_after)
@@ -191,8 +201,9 @@ class RealReset:
             node.sleep(self.dt)
         node.stop()
 
-    def _go_to(self, gx, gy, deadline):
+    def _go_to(self, gx, gy, deadline, tol=None):
         node = self.node
+        tol = self.pos_tol if tol is None else tol
         node.get_logger().info("auto-reset: driving to (%.2f, %.2f)" % (gx, gy))
         while time.monotonic() < deadline:
             pose = node.pose()
@@ -201,7 +212,7 @@ class RealReset:
                 continue
             x, y, yaw = pose
             dist = math.hypot(gx - x, gy - y)
-            if dist < self.pos_tol:
+            if dist < tol:
                 node.stop()
                 return True
             heading = wrap_angle(math.atan2(gy - y, gx - x) - yaw)

@@ -71,7 +71,8 @@ real:
                          # every episode a lidar "collision" within ~40 steps, and later resets didn't move it
                          # because it was within tolerance. Watch for slow or circling resets on the robot.
     yaw_tol: 0.08        # rad (~4.6 deg); not yet tested on the robot, watch for slow or circling resets
-    timeout_s: 45.0
+    via_tol: 0.10        # m; how close to pass the waypoints the trainer sends for the way back round obstacles
+    timeout_s: 75.0      # per reset, and again for the re-anchor drive; was 45, too short from behind box 1
     backup_dist: 0.30    # back up first if something is closer than this in front
     backup_s: 1.5
     backup_v: 0.08

@@ -90,7 +90,7 @@ class RobotServer:
             self.node.stop()
             return {"ok": False, "error": "robot not responding, restart the robot server: " + self.fault}
         if cmd == "reset":
-            obs = self.resetter.reset(msg.get("start"), msg.get("goal"))
+            obs = self.resetter.reset(msg.get("start"), msg.get("goal"), msg.get("via"))
             self._last_step_t = None
             if self.stall is not None:
                 self.stall.reset()
