@@ -1,0 +1,7 @@
+# Goal-3 practice on the robot: configs/env/real_course.yaml with half of the goals at demo goal 3
+# (configs/env/goal3_practice.yaml). A fine-tune from the latest course model, one full battery:
+#   train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False
+#     --env.tb3.config configs/env/real_course_goal3.yaml --run.from_checkpoint runs/20261201_dreamer_course_finetune2
+#     --run.steps 6000 --logdir runs/<date>_dreamer_course_goal3
+# Then `scripts/analyse_episodes.py` on it gives goal 3's success over the block.
+base: [configs/env/real_course.yaml, configs/env/goal3_practice.yaml]

@@ -95,7 +95,7 @@ def test_sampler_skips_walled_off_goals_only_when_asked():
 
 def test_demo_goals_can_be_reached():
     from tb3_dreamer.env.reach import ReachMap
-    for name in ("gazebo_course_demo", "real_course_demo"):
+    for name in ("gazebo_course_demo", "real_course_demo", "gazebo_course_demo4", "real_course_demo4"):
         t = load_config(f"configs/env/{name}.yaml")["task"]
         assert t["goal"]["require_path"]
         reach = ReachMap(t["bounds"], t["obstacles"], t["goal"]["path_clearance"], t["start"]["pose"][:2])
@@ -229,3 +229,49 @@ def test_focus_weights_pick_the_heavier_goal_more_often():
 def t_course_focus_weights_match_goals():
     f = load_config("configs/env/course_layout.yaml")["task"]["goal"]["focus"]
     return len(f["weights"]) == len(f["goals"])
+
+
+def _without(cfg, *paths):
+    import copy
+    cfg = copy.deepcopy(cfg)
+    cfg.pop("_source", None)
+    for path in paths:
+        d = cfg
+        *head, last = path.split(".")
+        for k in head:
+            d = d[k]
+        d.pop(last)
+    return cfg
+
+
+def test_four_goal_demo_is_the_demo_without_goal_3():
+    for world in ("real", "gazebo"):
+        five = load_config(f"configs/env/{world}_course_demo.yaml")
+        four = load_config(f"configs/env/{world}_course_demo4.yaml")
+        seq = five["task"]["goal"]["sequence"]
+        assert seq[2] == [-0.70, 0.65]                     # goal 3, back-left past box 2
+        assert four["task"]["goal"]["sequence"] == seq[:2] + seq[3:]
+        assert _without(four, "task.goal.sequence") == _without(five, "task.goal.sequence")
+
+
+def test_goal3_practice_puts_half_the_goals_at_goal_3():
+    real, practice = load_config("configs/env/real_course.yaml"), load_config("configs/env/real_course_goal3.yaml")
+    focus = practice["task"]["goal"]["focus"]
+    assert focus["goals"][2] == [-0.70, 0.65] and len(focus["weights"]) == len(focus["goals"])
+    # only the goal mix differs from the usual course fine-tune
+    assert _without(practice, "task.goal.focus.prob", "task.goal.focus.weights") == \
+        _without(real, "task.goal.focus.prob", "task.goal.focus.weights")
+    # the Gazebo rehearsal starts like the robot: on the mark, facing +x
+    sim = load_config("configs/env/gazebo_course_goal3.yaml")
+    assert sim["task"]["start"] == real["task"]["start"]
+    assert sim["task"]["goal"] == practice["task"]["goal"]
+
+    t = practice["task"]
+    cfg = load_config("configs/env/mock.yaml", {
+        "task.obstacles": t["obstacles"], "task.bounds": t["bounds"], "task.goal": t["goal"],
+        "task.start": {"pose": [0.0, 0.0, 0.0], "box": None, "random_yaw": False}})
+    env = TurtleBot3NavEnv(cfg, seed=0)
+    goals = [env.reset()[1]["goal"] for _ in range(400)]
+    env.close()
+    near3 = sum(1 for gx, gy in goals if abs(gx + 0.70) <= 0.1 + 1e-9 and abs(gy - 0.65) <= 0.1 + 1e-9)
+    assert 0.42 < near3 / len(goals) < 0.60                 # 0.8 x 10/16 = 50 %, plus a few random goals there
