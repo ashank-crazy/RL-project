@@ -9,8 +9,9 @@
 #
 # Example: bash scripts/robot/pi_session.sh start --motors -- --set real.auto_reset.mode=manual
 #
-# On this robot the drivers are started at boot by another group's EventMonitor services, and ROS stays on
-# the Pi (localhost-only CycloneDDS). This script reads their ROS settings from the running TurtleBot3
+# On this robot the drivers are started at boot by another group's services (EventMonitor, renamed Meridian
+# on 2026-12-04), and ROS stays on the Pi (localhost-only DDS; Fast DDS since 2026-12-04, CycloneDDS before).
+# This script reads their ROS settings from the running TurtleBot3
 # driver process and sets them only in its own processes. It never edits their files, services, Docker
 # containers, ~/.bashrc or ~/turtlebot3_ws. See docs/robot.md ("Shared robot").
 #
@@ -27,17 +28,52 @@ PORT="${DAYDREAMER_PORT:-5555}"
 die() { echo "XX $*" >&2; exit 1; }
 info() { echo "==> $*"; }
 
+fastdds_loopback_profile() {
+  # Their drivers run Fast DDS on 127.0.0.1 only. The loopback interface has no multicast, so participants find
+  # each other only through unicast "initial peers", and by default those cover participant slots 0-3 only.
+  # Two participants in slots 4 and up never meet: after a reboot on 2026-12-06 the driver came up in slot 6
+  # and our server in slot 8, and the server saw the topics but got no data. So our processes announce
+  # themselves to slots 0-31; the driver answers the first announcement it receives. Our file, under runs/.
+  local file="$REPO/runs/fastdds_loopback_peers.xml" domain="${ROS_DOMAIN_ID:-0}" peers="" i
+  for ((i = 0; i < 32; i++)); do
+    peers+="<locator><udpv4><address>127.0.0.1</address><port>$((7410 + 250 * domain + 2 * i))</port></udpv4></locator>"
+  done
+  mkdir -p "$REPO/runs"
+  cat > "$file.$$" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors><transport_descriptor><transport_id>daydreamer_loopback</transport_id><type>UDPv4</type>
+    <interfaceWhiteList><address>127.0.0.1</address></interfaceWhiteList></transport_descriptor></transport_descriptors>
+  <participant profile_name="daydreamer_loopback" is_default_profile="true"><rtps>
+    <builtin><initialPeersList>$peers</initialPeersList></builtin>
+    <userTransports><transport_id>daydreamer_loopback</transport_id></userTransports>
+    <useBuiltinTransports>false</useBuiltinTransports>
+  </rtps></participant>
+</profiles>
+XML
+  mv -f "$file.$$" "$file"
+  export FASTRTPS_DEFAULT_PROFILES_FILE="$file"
+  # The profile already keeps us on 127.0.0.1. With ROS_LOCALHOST_ONLY set, rmw would add its own 4-slot setup.
+  unset ROS_LOCALHOST_ONLY
+}
+
 ros_env() {
   # Copy the ROS settings of the running TurtleBot3 driver into this process only.
   local pid line setup
   pid=$(pgrep -u "$(id -u)" -f '/turtlebot3_ros( |$)' | head -n1 || true)
   [[ -n "$pid" ]] || die "the TurtleBot3 driver (turtlebot3_ros) is not running; its bringup service must be up first"
+  # Start clean, so settings from our own shell (~/.bashrc says domain 32) never mix with the driver's.
+  unset ROS_DOMAIN_ID ROS_LOCALHOST_ONLY RMW_IMPLEMENTATION CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE
   while IFS= read -r line; do
     case "$line" in
       ROS_DOMAIN_ID=*|ROS_LOCALHOST_ONLY=*|RMW_IMPLEMENTATION=*|CYCLONEDDS_URI=*|TURTLEBOT3_MODEL=*|LDS_MODEL=*)
         export "${line?}" ;;
     esac
   done < <(tr '\0' '\n' < "/proc/$pid/environ")
+  export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"   # the Humble default, as the driver uses
+  if [[ "$RMW_IMPLEMENTATION" == rmw_fastrtps_cpp && "${ROS_LOCALHOST_ONLY:-0}" == 1 ]]; then
+    fastdds_loopback_profile
+  fi
   setup=$(ls /opt/ros/*/setup.bash 2>/dev/null | head -n1 || true)
   [[ -n "$setup" ]] || die "no ROS 2 install under /opt/ros"
   set +u
@@ -86,7 +122,7 @@ cmd_start() {
   logdir="$REPO/runs/$(date +%Y%m%d_%H%M%S)_robot_server"
   mkdir -p "$logdir"
   if [[ $# -gt 0 ]]; then extra=$(printf ' %q' "$@"); fi
-  info "ROS_DOMAIN_ID=$ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY:-} RMW=${RMW_IMPLEMENTATION:-default}"
+  info "ROS_DOMAIN_ID=$ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY:-} RMW=$RMW_IMPLEMENTATION profile=${FASTRTPS_DEFAULT_PROFILES_FILE:-none}"
   info "starting robot server in tmux session '$SESSION', log: ${logdir#"$REPO"/}/server.log"
   tmux new-session -d -s "$SESSION" "bash '$REPO/scripts/robot/pi_session.sh' _serve '$logdir'$extra"
   for _ in $(seq 1 60); do
