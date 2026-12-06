@@ -296,7 +296,7 @@ Whether `course3` reaches goal 3 on the robot with the current layout has not be
   - Goal 5 failed there 2 of 2: the route passed box 1's front-right corner at exactly the collision distance.
   - On the robot this model reached goal 5 6 of 8 times, with both misses at that corner. So goal 5 is the risky one in the demo.
 - **Practical lessons:**
-  - **Battery:** it drains about 0.5 V an hour even with the motors off (Pi and lidar). Start each driving block on a full battery (about 12.4 V); 11.0 V cuts out.
+  - **Battery:** it drains about 0.5 V an hour even with the motors off (Pi and lidar). Start each driving block on a full battery (about 12.4 V); 11.3 V cuts out (11.0 V until 2026-12-06).
   - **Battery swaps restart the Pi.** Put the robot back on its mark by hand, start the server, and check the placement with `scripts/course_check.py`. Today it caught a 7 deg turn.
   - **Network drops:** a laptop dropping off the team router ends the session. A tunnel that drops mid-run only pauses it: the trainer reconnects, but only if the tunnel comes back within about 2 minutes.
 

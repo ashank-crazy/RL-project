@@ -91,7 +91,7 @@ Plan for two full batteries. The full procedure is `docs/robot.md`, "Obstacle co
 ### What is left: the session
 
 **Before.**
-- **Batteries:** charge two (about 12.4 V each). The battery drains about 0.5 V an hour even idle, and the cutoff is at 11.0 V. Swapping it reboots the Pi.
+- **Batteries:** charge two (about 12.4 V each). The battery drains about 0.5 V an hour even idle, and the cutoff is at 11.3 V (11.0 V until 2026-12-06). Swapping it reboots the Pi.
 - **The course:** rebuild it if it was taken down, from `course_layout.yaml`:
   - two 35 x 13 x 25 cm boxes;
   - **box 1:** front face 0.49 m straight ahead, its 35 cm side facing the robot;

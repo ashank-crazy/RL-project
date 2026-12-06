@@ -70,7 +70,8 @@ Problems seen on 2026-12-06 (all with the robot on its mark; `pi_session.sh stat
 - **The driver crashed on a low battery.** At 11.06-11.10 V, 12 s into the goal-3 test, it logged `There is no
   status packet!`, then `stack smashing detected`, and died; their supervisor restarted it with torque off and
   odometry at zero. Same failure as 2026-11-27 at 11.2 V. After such a crash, put the robot back on its mark by
-  hand (`go_home.py` cannot: odometry restarted) and restart our session. Drive on a charged battery.
+  hand (`go_home.py` cannot: odometry restarted) and restart our session. Drive on a charged battery. The
+  watchdog's cutoff is now 11.3 V (was 11.0 V), so a session ends before the battery gets there.
 
 ## First session checklist
 1. Connect a charged battery and switch the OpenCR board on. `pi_session.sh status` should report about
@@ -124,7 +125,7 @@ at the OpenCR switch. Sync the Pi from the laptop:
 then on the Pi `git merge --ff-only origin/robot/shared-pi-bringup`.
 
 **Session.** Steps 1-2 of "Training from the GPU box". `runs/<session>/watchdog.log` on the Pi must show
-`battery guard: stop below 11.00 V` and then `battery ... V` once a minute. Then, on the GPU box in tmux, with
+`battery guard: stop below 11.30 V` and then `battery ... V` once a minute. Then, on the GPU box in tmux, with
 `R="TB3_REMOTE_HOST=127.0.0.1 CUDA_VISIBLE_DEVICES=0"` and `D=".venv/bin/python scripts/train_dreamer.py
 --configs tb3 tb3_real --jax.prealloc False"`, in this order:
 
@@ -139,7 +140,7 @@ also works. If the trainer stops with `robot not responding`, the robot server s
 no odometry motion, or 2 s without `/odom` or `/scan` (the motor driver died or restarted with torque off), and
 refuses further steps so that no fake experience is recorded. Check the battery, run `pi_session.sh stop`, then
 `start --motors`, and rerun the same command with the same `--logdir`. Keep the robot server running between runs, so (0, 0) stays the same spot. If the battery stays
-below 11.0 V for 10 s, the watchdog stops the robot, switches the motors off and ends the session; after
+below 11.3 V for 10 s, the watchdog stops the robot, switches the motors off and ends the session; after
 charging, start the session again and rerun the same command with the same `--logdir` to resume (checkpoints
 every 2 min). Film runs 2 and 3, the clumsy start as well as the end.
 

@@ -38,7 +38,8 @@ stall:                   # stop the session when the robot stops responding (tb3
 
 battery:                 # read by the Pi-side watchdog (tb3_dreamer/robot_server/watchdog.py)
   topic: /battery_state
-  min_voltage: 11.0      # 3S LiPo; the first real Dreamer check was stopped by hand at 10.97 V
+  min_voltage: 11.3      # 3S LiPo. Was 11.0; the motor driver crashed under load at 11.2 V (2026-11-27)
+                         # and 11.06-11.10 V (2026-12-06), so stop before that
   below_for_s: 10.0      # the voltage sags while accelerating, so it must stay low this long
   absent_below: 5.0      # on wired power (no battery) the OpenCR reads ~0 V: ignored
 
