@@ -1,6 +1,6 @@
 # Results
 
-Everything we have measured so far, the figures for the report, and what each one means. Last updated 2026-12-02.
+Everything we have measured so far, the figures for the report, and what each one means. Last updated 2026-12-06.
 
 **Where things are.**
 - Figures (PNG for slides, PDF for the report) and the numbers behind them (`*_summary.csv`) are in `docs/figures/`.
@@ -32,6 +32,8 @@ Everything we have measured so far, the figures for the report, and what each on
 | Gazebo rehearsal of the course demo | first try: goal 1 can't be reached and goal 2 collided 4 of 4; after the fixes, **17 of 18** goals with the mean action and **16 of 16** sampled | `course_map` |
 | Real obstacle course, fine-tuned from Gazebo | morning: zero-shot 3 of 4, fine-tune 85 % over the last 20, demo 8 of 10 (goal 3 0 of 2) | `real_course_finetune1` |
 | Real course as built, with goal 5 behind box 1 | Gazebo rehearsal **15 of 15**; on the robot goal 5 **6 of 9**, goals 1, 2, 4 9 of 11, **goal 3 region 1 of 8** | `real_course_finetune2`, `course_map_rehearsal4` |
+| Real course, the filmed 4-goal demo (2026-12-06) | **8 of 8 goals** (goals 1, 2, 4 and 5, twice), no collisions, mean action; it ended 2.4 cm from the mark | `20261206_course_demo4` |
+| Real course, goal 3 with the Gazebo course model | 1 of 3 (one timeout, one collision); 4 of 4 in Gazebo | `20261206_goal3_test_course3` |
 
 ## 1. Gazebo, open area: Dreamer against SAC
 
@@ -208,7 +210,7 @@ Gazebo with the mean action is close to deterministic, so a goal tends to fail o
 3. **The way back from goal 2 is tight too.** The drive-back passes within 0.18 m of box 1's corner, measured from the lidar; the body clears it by only a few centimetres. Watch it on the robot; the reset turns away only from obstacles straight ahead.
 4. **Policy.** The course model was trained with walled-off goals and exact starts. Fine-tuning it on the robot, with the new sampler and real drive-back resets, is the next step in any case.
 
-## 4. Real obstacle course (2026-12-01)
+## 4. Real obstacle course (2026-12-01 and 2026-12-06)
 
 The Gazebo course policy on the real robot, then fine-tuned there.
 - **Real-robot setup:**
@@ -286,7 +288,31 @@ The replay places the robot at each failure:
 
 So the robot fine-tune lost goal 3; it is not just the real motors. The likely reason is its first 4.2k steps, which ran on the old layout. There, heading back-left ended in a collision with box 2 or by leaving the area at x = -1.0, so the fine-tune learned to avoid that side.
 
-Whether `course3` reaches goal 3 on the robot with the current layout has not been tried. That is the first test of the next session (`docs/robot.md`). The goal 3 demo spot has not been reached on the robot yet.
+On 2026-12-06 `course3` reached goal 3 on the robot 1 of 3 times (next section).
+
+### Second session (2026-12-06): goal 3 test and the filmed demo
+Both runs used the mean action, with no learning, on the course as built. Before each run, `scripts/course_check.py` measured the box faces within 2 cm of `course_layout.yaml`. Before the demo, the whole course was moved to the right on the floor, every piece together. The check then read box 1 at 0.47 m and box 2 at 0.56 m.
+
+- **Goal 3 with `course3` (`20261206_goal3_test_course3`): 1 of 3.**
+  - One try timed out (401 steps), one collided near the end (385 steps), and the success took 381 of the 400 allowed steps.
+  - The robot spent most of each try 0.65-0.70 m from the goal, which is 0.96 m from the start.
+  - In Gazebo the same model reaches it 4 of 4 (`20261202_goal3_test_course3`). The goal-3 practice run has not been done.
+- **The 4-goal demo with `finetune2` (`20261206_course_demo4`): 8 of 8, no collisions.**
+  - Two rounds of goals 1, 2, 4 and 5. Steps per goal, round 1 / round 2: 131 / 125, 187 / 188, 111 / 111, 223 / 226.
+  - Goal 5 went round box 1 cleanly both times (it failed 2 of 2 in the Gazebo rehearsal).
+  - Between tries, re-anchoring corrected 1-4 cm and 1-2.5 deg of odometry drift. The robot ended 2.4 cm from the mark, 1.6 deg off.
+  - Filmed from behind the start and from the right side.
+  - The robot ran at about 8 steps a second (median 122 ms per step), with the GPU box heavily loaded.
+- **Where the robot stops.** A goal counts as reached when the middle of the wheel axle is within 0.20 m, and the episode ends there. So the robot stops on a 20 cm circle round the mark, not on the mark itself. The axle is near the robot's front, so its body sits about a robot length from the mark.
+  - On the side video, with the floor marks as reference points, the axle ended 18 cm from goal 1 and 20 cm from goal 4 (`figures/demo_goal_radius_check.jpg`).
+  - The same frames show that the marks were drawn within 1-4 cm of each other's positions (goals 1, 2 and 4).
+  - Draw the 20 cm circles on the floor (`scripts/plot_floor_marks.py` makes the sheet, `figures/course_floor_marks.png`), or the video looks like a miss.
+  - Stopping closer needs a smaller `goal_radius`. The model never practised the last 20 cm, so test that in Gazebo first.
+- **What the first battery went on:** robot problems, all in `docs/robot.md`, "Problems seen on 2026-12-06".
+  - The wheel motors did not answer after a boot; a power cycle fixed it.
+  - The gyro drifted 3.5 deg/min after it calibrated while the robot was being handled.
+  - Our server got no data under the other group's new Fast DDS setup; `pi_session.sh` now handles it.
+  - The motor driver crashed at 11.1 V under load; the cutoff is now 11.3 V.
 
 ### What it means
 - **For the report.** The robot fine-tunes a simulator-trained policy to a real obstacle course in about 13k real steps over the day. It learned the hardest route, round box 1 to the spot behind it, on the real floor.
@@ -295,6 +321,7 @@ Whether `course3` reaches goal 3 on the robot with the current layout has not be
   - Its Gazebo rehearsal with `finetune2` (`20261202_course_demo4_rehearsal`, mean action) reached goals 1, 2 and 4 6 of 6 times and ended 2.4 cm from the mark.
   - Goal 5 failed there 2 of 2: the route passed box 1's front-right corner at exactly the collision distance.
   - On the robot this model reached goal 5 6 of 8 times, with both misses at that corner. So goal 5 is the risky one in the demo.
+  - The filmed demo on 2026-12-06 reached all 8 goals, goal 5 included (2 of 2).
 - **Practical lessons:**
   - **Battery:** it drains about 0.5 V an hour even with the motors off (Pi and lidar). Start each driving block on a full battery (about 12.4 V); 11.3 V cuts out (11.0 V until 2026-12-06).
   - **Battery swaps restart the Pi.** Put the robot back on its mark by hand, start the server, and check the placement with `scripts/course_check.py`. Today it caught a 7 deg turn.
@@ -328,6 +355,8 @@ Whether `course3` reaches goal 3 on the robot with the current layout has not be
 | `20261202_course_demo4_rehearsal` | Gazebo rehearsal of the 4-goal demo with `finetune2`, mean action | 8 | 1.3k | 6 of 8: goals 1, 2, 4 all; goal 5 0 of 2 | c527594 |
 | `20261202_goal3_practice_rehearsal` | Gazebo rehearsal of goal-3 practice from `finetune2` (`episodes.txt`) | 13 | 3.3k | 2 of 13; goal 3 0 of 8 | 40d40c7 |
 | `20261202_goal3_test_course3` | Gazebo, `course3` on goal 3 alone, mean action | 4 | 0.5k | 4 of 4 | 56de31f |
+| `20261206_goal3_test_course3` | real course, `course3` on goal 3 alone, mean action | 3 | 1.2k | 1 of 3 | 1603720 |
+| `20261206_course_demo4` | real course, the filmed 4-goal demo with `finetune2`, mean action | 8 | 1.3k | 8 of 8 | 1603720 |
 
 ## 6. Rebuilding the figures
 

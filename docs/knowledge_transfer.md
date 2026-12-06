@@ -52,6 +52,16 @@ robot.
 
 ## 3. Immediate next task: the next robot session
 
+**Status after the 2026-12-06 session** (`docs/results.md`, section 4; branch `ashank/robot-session-2026-12-06`):
+- **The demo is filmed:** goals 1, 2, 4 and 5, 8 of 8 (`20261206_course_demo4`).
+- **Goal 3:** `course3` reached it 1 of 3 on the robot. The practice run below has not been done.
+- **Robot fixes from that day** (`docs/robot.md`, "Problems seen on 2026-12-06"):
+  - `pi_session.sh` gives our processes their own Fast DDS profile;
+  - `status` shows the raw wheel encoders;
+  - the battery cutoff is 11.3 V.
+- **For the next demo video:** draw a 20 cm circle round each goal mark (`docs/figures/course_floor_marks.png`).
+  The robot stops when its wheel axle enters that circle, not on the mark.
+
 **Goal:**
 1. Film a clean demo of the obstacle course.
 2. Get goal 3 (back-left, past box 2) working on the robot.
