@@ -16,8 +16,12 @@ What is on the robot (checked 2026-11-25):
   over Ethernet and `192.168.0.174` over Wi-Fi.
 - Their systemd service `eventmonitor-turtlebot3-bringup` starts the drivers (`turtlebot3_bringup robot.launch.py`,
   LDS-02 lidar via `ld08_driver`) at boot. Never start a second bringup: their drivers hold the OpenCR and lidar ports.
+  Since 2026-12-04 the services are called `meridian-turtlebot3-bringup` and `meridian-turtlebot3-bridge`, and a
+  supervisor restarts the driver if it dies (with motor torque off and odometry back at zero).
 - The drivers run with `ROS_DOMAIN_ID=30`, `ROS_LOCALHOST_ONLY=1`, `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` and
-  `CYCLONEDDS_URI=file:///etc/eventmonitor/cyclonedds.xml`.
+  `CYCLONEDDS_URI=file:///etc/eventmonitor/cyclonedds.xml`. Since 2026-12-04 they use Fast DDS instead, on
+  127.0.0.1 only (`/etc/meridian/fastdds-loopback.xml`). `pi_session.sh` gives our processes a Fast DDS profile
+  of our own (`runs/fastdds_loopback_peers.xml`); see "Problems seen on 2026-12-06" for why.
   - Nothing off the Pi can see these topics. So the robot server runs on the Pi, and the trainer connects to it over TCP.
   - `~/.bashrc` says domain 32, so a plain shell on the Pi sees no topics. `pi_session.sh` copies the settings
     from the running driver process instead.
@@ -48,6 +52,25 @@ How our session interacts with their system:
   drive. This clears a few seconds after we stop.
 - If their operator disarms or presses E-stop, their bridge switches motor power off, which also stops our robot.
   That is expected, since only one group drives at a time.
+
+Problems seen on 2026-12-06 (all with the robot on its mark; `pi_session.sh status` shows torque, battery, encoders):
+- **The wheels never moved after a boot.** The server stopped with `robot not responding` on the first step.
+  `/sensor_state` said torque on, but both raw wheel encoders read 0, and odometry had not changed since the
+  driver started. A wheel motor reports its position even when still, so 0/0 means the motors were not answering
+  the board. Switching the robot off and on fixed it (encoders 3043/3459 afterwards). `status` now flags 0/0.
+- **The heading drifted 3.5 deg/min with the robot standing still.** The driver calibrates the gyro for 5 s when it
+  starts (about a minute after power-on, and again whenever their supervisor restarts it), and odometry takes its
+  heading from the gyro. Someone had handled the robot during that calibration. Keep the robot still on its
+  mark until `journalctl -u meridian-turtlebot3-bringup` shows `Calibration End`. Drift also spoils the
+  re-anchor match (49% inliers that day). After a still boot the drift was 0.
+- **After the reboot our server got no data.** It saw the topics but received no `/scan`, `/odom` or battery,
+  and the `/motor_power` call failed. On loopback there is no multicast, so Fast DDS finds peers only through
+  unicast to participant slots 0-3. The driver had come up in slot 6 and our server in slot 8, so they never met.
+  `pi_session.sh` now announces our processes to slots 0-31 (`fastdds_loopback_peers.xml`, written at start).
+- **The driver crashed on a low battery.** At 11.06-11.10 V, 12 s into the goal-3 test, it logged `There is no
+  status packet!`, then `stack smashing detected`, and died; their supervisor restarted it with torque off and
+  odometry at zero. Same failure as 2026-11-27 at 11.2 V. After such a crash, put the robot back on its mark by
+  hand (`go_home.py` cannot: odometry restarted) and restart our session. Drive on a charged battery.
 
 ## First session checklist
 1. Connect a charged battery and switch the OpenCR board on. `pi_session.sh status` should report about

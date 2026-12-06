@@ -229,7 +229,12 @@ while time.time() - t0 < 3.0:
 pubs = sorted(f"{i.node_namespace.rstrip('/')}/{i.node_name}" for i in node.get_publishers_info_by_topic("/cmd_vel"))
 print("/cmd_vel publishers:", ", ".join(pubs) or "none")
 if "ss" in state:
-    print(f"motor torque: {'on' if state['ss'].torque else 'off'}, OpenCR battery: {state['ss'].battery:.2f} V")
+    ss = state["ss"]
+    print(f"motor torque: {'on' if ss.torque else 'off'}, OpenCR battery: {ss.battery:.2f} V")
+    # A wheel motor reports its position even when still, so 0 and 0 means the motors are not answering the
+    # board (2026-12-06: torque "on" but encoders 0/0 since boot, nothing moved; a power cycle fixed it).
+    note = "  << both 0: the wheel motors are not answering; power-cycle the robot" if (ss.left_encoder, ss.right_encoder) == (0, 0) else ""
+    print(f"wheel encoders: {ss.left_encoder} {ss.right_encoder}{note}")
 else:
     print("no /sensor_state received")
 node.destroy_node()
