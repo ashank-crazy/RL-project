@@ -1,0 +1,11 @@
+# Rehearsal in Gazebo of the robot's goal-3 practice block (configs/env/real_course_goal3.yaml): the same goals
+# (configs/env/goal3_practice.yaml), and every episode starts on the mark facing +x, as on the robot, where the
+# drive-back reset returns it there. Run the sim with drive-back resets:
+#   DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml \
+#     bash scripts/sim/podman_sim.sh up
+base: [configs/env/gazebo_course.yaml, configs/env/goal3_practice.yaml]
+
+task:
+  start:
+    box: null
+    random_yaw: false

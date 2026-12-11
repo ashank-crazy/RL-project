@@ -1,0 +1,21 @@
+# The live demo without goal 3: goals 1, 2, 4 and 5 of configs/env/real_course_demo.yaml, in that order, one per
+# episode, back to the start in between. Goal 3 (back-left, past box 2) works in Gazebo but not yet on the robot
+# (docs/results.md, section 4), so it stays out of the live demo until a goal-3 practice block
+# (configs/env/real_course_goal3.yaml) gets it working. Tape the four spots, measured from the start pose:
+#   1. ( 0.00, -0.75)  to the right, open floor: a quarter turn, the warm-up
+#   2. ( 0.80, -0.60)  ahead-right, past the box in front
+#   4. (-0.60, -0.60)  back-right, open floor
+#   5. ( 1.10,  0.00)  straight ahead behind box 1: round box 1 on its right
+# Two rounds, ending on the start mark (--run.episodes counts whole episodes; use a multiple of 4):
+#   train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False --script eval_only
+#     --env.tb3.config configs/env/real_course_demo4.yaml --run.from_checkpoint runs/20261201_dreamer_course_finetune2
+#     --run.policy_mean True --run.episodes 8 --run.home_at_end True --run.steps 1e5 --logdir runs/<date>_course_demo4
+base: configs/env/real_course_demo.yaml
+
+task:
+  goal:
+    sequence:
+      - [0.00, -0.75]
+      - [0.80, -0.60]
+      - [-0.60, -0.60]
+      - [1.10, 0.00]

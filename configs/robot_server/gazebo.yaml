@@ -3,7 +3,9 @@
 mode: gazebo
 host: 0.0.0.0
 port: 5555
-use_sim_time: true
+use_sim_time: false      # wall clock, with Gazebo at real time (arena.world). With sim time, each 0.1 s step took
+                         # 0.5-2 s: the node clock follows /clock (10 Hz) in bursts. The sim does not wait for the
+                         # client either, so faster-than-real-time worlds give longer steps than the real robot.
 control_dt: 0.1
 cmd_publish_hz: 20       # the server re-publishes the last command at this rate
 cmd_timeout: 0.5         # and publishes zero if the client goes quiet for this long
@@ -18,11 +20,18 @@ topics:
   pose: null             # optional external pose topic; null = use /odom
   pose_type: PoseWithCovarianceStamped   # PoseStamped | PoseWithCovarianceStamped | Odometry
 
-limits:                  # hard clamp, independent of the client's config
-  v_max: 0.26
-  w_max: 1.82
-  stop_dist: 0.13
-  front_cone_deg: 60
+limits:                  # hard clamp, independent of the client's config; = configs/robot_server/real.yaml
+  v_max: 0.10
+  w_max: 0.5
+  stop_dist: 0.30
+  front_cone_deg: 70
+
+stall:                   # same as real.yaml: stop the session when the robot stops responding
+  stall_s: 2.0
+  min_cmd_v: 0.03
+  min_cmd_w: 0.2
+  moving_v: 0.01
+  moving_w: 0.05
 
 gazebo:
   robot_name: waffle_pi          # entity name used by spawn_turtlebot3.launch.py ($TURTLEBOT3_MODEL)
@@ -30,4 +39,8 @@ gazebo:
   set_state_service: /gazebo/set_entity_state
   reset_world_service: /reset_world
   settle_s: 0.3                  # wait after a teleport before reading sensors
+  skip_scans: 1                  # then drop this many scans: one after a teleport can hold phantom returns at
+                                 # ~0.12 m (front-left), which ended ~3% of episodes as a first-step collision
+  clear_dist: 0.20               # and wait (up to max_extra_scans) while anything is closer than this
+  max_extra_scans: 5
   service_timeout_s: 5.0

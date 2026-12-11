@@ -67,14 +67,21 @@ class RawObs:
 class LidarProcessor:
     """Cleans a scan and min-pools it into n_bins angular sectors, bin n_bins//2 facing forward."""
 
-    def __init__(self, n_bins: int, max_range: float, min_range: float, front_cone_deg: float):
+    def __init__(self, n_bins: int, max_range: float, min_range: float, front_cone_deg: float,
+                 dropout: float = 0.0):
         self.n_bins = int(n_bins)
         self.max_range = float(max_range)
         self.min_range = float(min_range)
         self.front_half_angle = math.radians(front_cone_deg) / 2
+        # Fraction of beams randomly turned into "no return", so the simulator looks more like the lab's LDS-02,
+        # where about 25-30% of readings are NaN. 0 = off. gym_env points `rng` at the env's seeded generator.
+        self.dropout = float(dropout)
+        self.rng = np.random.default_rng()
         self._cache_key = None
         self._bin_index = None
         self._front_mask = None
+        self._angles = None
+        self.last_min_deg = float("nan")   # direction of the nearest valid return in the last scan (0 = front, + = left)
 
     def _index(self, n: int, angle_min: float, angle_inc: float):
         key = (n, round(angle_min, 6), round(angle_inc, 8))
@@ -84,12 +91,16 @@ class LidarProcessor:
             # bin k covers [-pi + k*sector - sector/2, -pi + k*sector + sector/2); angle 0 -> bin n_bins//2
             self._bin_index = (np.floor((angles + math.pi + sector / 2) / sector).astype(int)) % self.n_bins
             self._front_mask = np.abs(angles) <= self.front_half_angle
+            self._angles = angles
             self._cache_key = key
         return self._bin_index, self._front_mask
 
     def __call__(self, raw: RawObs):
         """Return (bins in [0, 1], min range in metres, min range in the front cone in metres)."""
         r = np.asarray(raw.ranges, dtype=np.float32)
+        if self.dropout > 0.0:
+            r = r.copy()
+            r[self.rng.random(len(r)) < self.dropout] = np.nan
         valid = np.isfinite(r) & (r >= self.min_range)
         r = np.where(valid, r, self.max_range)
         r = np.minimum(r, self.max_range)
@@ -97,7 +108,9 @@ class LidarProcessor:
         bins = np.full(self.n_bins, self.max_range, dtype=np.float32)
         np.minimum.at(bins, idx, r)
         front_min = float(r[front].min()) if front.any() else self.max_range
-        return bins / self.max_range, float(r.min()), front_min
+        i_min = int(np.argmin(r))
+        self.last_min_deg = math.degrees(float(self._angles[i_min])) if r[i_min] < self.max_range else float("nan")
+        return bins / self.max_range, float(r[i_min]), front_min
 
 
 def goal_features(pose, goal, dist_norm: float):
@@ -123,12 +136,15 @@ class NavTask:
         o = cfg["obs"]
         s = cfg.get("safety", {})
         self.lidar = LidarProcessor(
-            o["lidar_bins"], o["lidar_max_range"], o["lidar_min_range"], s.get("front_cone_deg", 60))
+            o["lidar_bins"], o["lidar_max_range"], o["lidar_min_range"], s.get("front_cone_deg", 60),
+            dropout=o.get("lidar_dropout", 0.0))
         self.goal_dist_norm = float(o["goal_dist_norm"])
         t = cfg["task"]
         self.goal_radius = float(t["goal_radius"])
         self.collision_dist = float(t["collision_dist"])
         self.max_steps = int(t["max_steps"])
+        b = t.get("bounds")   # [xmin, xmax, ymin, ymax]: leaving this box ends the episode like a collision
+        self.bounds = None if b is None else [float(x) for x in b]
         self.rw = {k: float(v) for k, v in t["reward"].items()}
         self.stop_dist = float(s.get("stop_dist", 0.0))
         self.stale_stop = bool(s.get("stale_stop", True))
@@ -177,6 +193,7 @@ class NavTask:
             "dist": dist,
             "heading": heading,
             "min_range": min_range,
+            "min_range_deg": self.lidar.last_min_deg,   # where the nearest return is: explains collisions
             "front_min": front_min,
             "pose": np.asarray(raw.pose, dtype=np.float64).copy(),
             "goal": self.goal.copy(),
@@ -200,7 +217,10 @@ class NavTask:
         obs, info = self.observe(raw)
         dist = info["dist"]
         collided = bool(raw.collision) or info["min_range"] < self.collision_dist
-        reached = dist < self.goal_radius
+        x, y = float(raw.pose[0]), float(raw.pose[1])
+        out = self.bounds is not None and not (
+            self.bounds[0] <= x <= self.bounds[1] and self.bounds[2] <= y <= self.bounds[3])
+        reached = dist < self.goal_radius and not out
 
         reward = (
             self.rw.get("progress", 0.0) * (self.prev_dist - dist)
@@ -210,11 +230,11 @@ class NavTask:
         )
         if reached:
             reward += self.rw.get("goal", 0.0)
-        if collided:
+        if collided or out:
             reward += self.rw.get("collision", 0.0)
 
-        terminated = reached or collided
+        terminated = reached or collided or out
         truncated = (not terminated) and self.steps >= self.max_steps
         self.prev_dist = dist
-        info.update(steps=self.steps, success=reached, collision=collided)
+        info.update(steps=self.steps, success=reached, collision=collided, out_of_bounds=out)
         return obs, float(reward), terminated, truncated, info

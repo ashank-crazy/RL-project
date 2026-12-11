@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import time
 
@@ -11,10 +12,13 @@ from tb3_dreamer.wire import recv_msg, send_msg
 
 
 class RemoteBridge(RobotBridge):
+    accepts_via = True
     def __init__(self, cfg: dict):
         r = cfg.get("remote", {})
-        self.host = str(r.get("host", "127.0.0.1"))
-        self.port = int(r.get("port", 5555))
+        # Where the server is depends on the machine, not the experiment: TB3_REMOTE_HOST / TB3_REMOTE_PORT
+        # override the config, e.g. TB3_REMOTE_HOST=127.0.0.1 on the GPU box when reaching the robot by SSH tunnel.
+        self.host = os.environ.get("TB3_REMOTE_HOST") or str(r.get("host", "127.0.0.1"))
+        self.port = int(os.environ.get("TB3_REMOTE_PORT") or r.get("port", 5555))
         self.timeout = float(r.get("timeout_s", 30.0))
         self.connect_retries = int(r.get("connect_retries", 60))
         self.connect_wait = float(r.get("connect_wait_s", 2.0))
@@ -70,12 +74,14 @@ class RemoteBridge(RobotBridge):
             return self._call(msg)
 
     # ----- RobotBridge --------------------------------------------------
-    def reset(self, start_pose, goal_xy) -> RawObs:
+    def reset(self, start_pose, goal_xy, via=None) -> RawObs:
         msg = {
             "cmd": "reset",
             "start": None if start_pose is None else [float(x) for x in start_pose],
             "goal": None if goal_xy is None else [float(x) for x in goal_xy],
         }
+        if via:   # waypoints for the drive back (robot server >= 2026-12-01; older ones ignore the key)
+            msg["via"] = [[float(w[0]), float(w[1])] for w in via]
         return RawObs.from_dict(self._call_retry(msg)["obs"])
 
     def step(self, v: float, w: float) -> RawObs:

@@ -31,8 +31,10 @@ def run(env, policy, episodes, label):
             done = term or trunc
         successes += int(info["success"])
         collisions += int(info["collision"])
+        why = (f" (nearest return {info['min_range']:.2f} m at {info['min_range_deg']:+.0f} deg, 0 = front, + = left)"
+               if info["collision"] else "")
         print(f"  [{label}] episode {ep + 1}: steps={info['steps']} success={info['success']} "
-              f"collision={info['collision']} final_dist={info['dist']:.2f}")
+              f"collision={info['collision']} final_dist={info['dist']:.2f}{why}")
     dt = time.time() - t0
     print(f"[{label}] success {successes}/{episodes}, collisions {collisions}/{episodes}, "
           f"{steps / max(dt, 1e-9):.0f} steps/s")

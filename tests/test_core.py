@@ -46,7 +46,23 @@ def test_lidar_binning_lds02_scan():
     assert np.isclose(bins[18], 0.4 / 3.5)   # both near-forward beams land in the forward bin
     assert np.isclose(front_min, 0.4)
     assert np.isclose(min_r, 0.4)
+    assert abs(proc.last_min_deg - math.degrees(angle_min + (n - 1) * angle_inc - 2 * math.pi)) < 1e-3
     assert np.all(bins <= 1.0)
+
+
+def test_lidar_dropout():
+    ranges = np.full(360, 1.0, np.float32)
+    off = LidarProcessor(n_bins=36, max_range=3.5, min_range=0.12, front_cone_deg=60)
+    bins, min_r, _ = off(make_raw(ranges))
+    assert np.allclose(bins, 1.0 / 3.5) and np.isclose(min_r, 1.0)
+    full = LidarProcessor(n_bins=36, max_range=3.5, min_range=0.12, front_cone_deg=60, dropout=1.0)
+    bins, min_r, _ = full(make_raw(ranges))
+    assert np.allclose(bins, 1.0) and np.isclose(min_r, 3.5)         # every beam dropped: nothing seen
+    assert np.all(ranges == 1.0)                                       # the input scan is not modified
+    part = LidarProcessor(n_bins=360, max_range=3.5, min_range=0.12, front_cone_deg=60, dropout=0.3)
+    part.rng = np.random.default_rng(0)
+    bins, _, _ = part(make_raw(ranges))
+    assert 0.2 < np.mean(bins == 1.0) < 0.4                            # about 30% of 1-beam bins lost
 
 
 def test_goal_features():
@@ -93,6 +109,17 @@ def test_collision_terminates_with_penalty(task):
     task.reset(make_raw(far), goal=[1.0, 1.0])
     obs, r, term, trunc, info = task.step(make_raw(far, collision=True), (0.2, 0.0))
     assert term and info["collision"]
+
+
+def test_out_of_bounds_ends_episode():
+    task = NavTask(load_config("configs/env/mock.yaml", {"task.bounds": [-0.5, 0.5, -0.5, 0.5]}))
+    far = np.full(360, 3.5)
+    task.reset(make_raw(far), goal=[0.45, 0.45])
+    obs, r, term, trunc, info = task.step(make_raw(far, pose=(0.3, 0.0, 0.0)), (0.2, 0.0))
+    assert not term and not info["out_of_bounds"]
+    # within goal_radius of the goal, but outside the bounds: a failure, not a success
+    obs, r, term, trunc, info = task.step(make_raw(far, pose=(0.3, 0.6, 0.0)), (0.2, 0.0))
+    assert term and info["out_of_bounds"] and not info["success"] and r < -5.0
 
 
 def test_truncation_at_max_steps(task):

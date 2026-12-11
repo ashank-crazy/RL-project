@@ -1,0 +1,11 @@
+# Goal 3 alone, (-0.70, 0.65) back-left past box 2, every episode: to test a model on it with no learning, e.g.
+# before a goal-3 practice block (configs/env/real_course_goal3.yaml), to choose the model to start from:
+#   train_dreamer.py --configs tb3 tb3_real_course --jax.prealloc False --script eval_only
+#     --env.tb3.config configs/env/real_course_demo_goal3.yaml --run.from_checkpoint runs/<model>
+#     --run.policy_mean True --run.episodes 3 --run.home_at_end True --run.steps 1e5 --logdir runs/<date>_goal3_test_<model>
+base: configs/env/real_course_demo.yaml
+
+task:
+  goal:
+    sequence:
+      - [-0.70, 0.65]

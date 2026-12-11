@@ -1,0 +1,18 @@
+# The demo goal sequence of configs/env/real_course_demo.yaml on the Gazebo course, to rehearse the demo. Like the
+# real demo, every episode starts facing +x (training in Gazebo randomises the start heading). For the full
+# rehearsal run the sim with DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml (drive-back resets, re-anchoring).
+# Rehearsals are in docs/results.md. The first (2026-11-27) had goal 1 at (0.55, 0.60), which the boxes and the
+# bounds wall off; it is now (0.00, -0.75). Goal 5, behind box 1, was added on 2026-12-01.
+base: [configs/env/gazebo_course.yaml]
+
+task:
+  start:
+    box: null          # training jitters the start; the demo, like the robot, returns to the mark itself
+    random_yaw: false
+  goal:
+    sequence:
+      - [0.00, -0.75]
+      - [0.80, -0.60]
+      - [-0.70, 0.65]
+      - [-0.60, -0.60]
+      - [1.10, 0.00]

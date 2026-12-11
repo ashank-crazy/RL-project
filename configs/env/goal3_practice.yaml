@@ -1,0 +1,20 @@
+# Goal-3 practice: the course's training goals (configs/env/course_layout.yaml), with almost half of all goals at
+# demo goal 3, (-0.70, 0.65), back-left past box 2, and more of goal 5 too. Listed under `base:` by
+# real_course_goal3.yaml and gazebo_course_goal3.yaml.
+#
+# Why goal 3: on the robot it was reached 1 of 15 times on 2026-12-01 (0 of 7, then 1 of 8), while Gazebo reaches
+# it every time. The robot edges left towards it, then turns on the spot near the start instead of backing away
+# first: one manoeuvre that needs more practice on the real motors (docs/results.md, section 4).
+# Why goal 5: the afternoon model reached it 6 of 8 times on the robot, and both misses touched box 1's front-right
+# corner. In the Gazebo demo rehearsal of 2026-12-02 (mean action) its route passed that corner at exactly the
+# 0.35 m collision distance, 2 times out of 2.
+#
+# Share of goals: 0.8 x weight / 18 of the demo goals, the remaining 20 % random over the area:
+#   goal 3: 44 %, goal 5: 22 %, goals 1, 2 and 4: 4 % each, random: 20 %
+# (the course's own weights, [1, 1, 4, 1, 3] at 0.6, give goal 3 25 % and goal 5 18 %). The other goals stay in
+# the mix so the policy keeps them.
+task:
+  goal:
+    focus:
+      prob: 0.8
+      weights: [1, 1, 10, 1, 5]   # demo goals 1-5, in the order of course_layout.yaml's focus.goals

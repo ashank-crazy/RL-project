@@ -1,0 +1,4 @@
+# Obstacle course on the lab robot: configs/env/real.yaml with the boxes and the 2 m x 2 m area of
+# configs/env/course_layout.yaml. Set the boxes up on the floor as described there, with the robot at the start
+# pose before the robot server starts (its pose there becomes (0, 0), facing +x).
+base: [configs/env/real.yaml, configs/env/course_layout.yaml]

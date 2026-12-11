@@ -7,6 +7,8 @@ the robot acting asynchronously.
 
 RL course project, IIIT-Delhi, Monsoon 2026. Team: Ashank, Harsh, Keerat, Sanchay.
 Design notes and conventions: [CLAUDE.md](CLAUDE.md). Real-robot checklist: [docs/robot.md](docs/robot.md).
+Results so far, with the figures for the report and the data behind them: [docs/results.md](docs/results.md).
+Handover for the team (where things stand, the next robot session, access): [docs/knowledge_transfer.md](docs/knowledge_transfer.md).
 
 ## How it fits together
 
@@ -65,7 +67,7 @@ with the Docker image (`docker/Dockerfile.sim`, GPU passthrough via `--gpus all`
 # 1. simulator (headless; drop gui:=false to watch it)
 cd ros2_ws && colcon build --symlink-install && source install/setup.bash && cd ..
 export TURTLEBOT3_MODEL=waffle_pi
-ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:=arena_fast.world
+ros2 launch tb3_rl_bringup sim_arena.launch.py gui:=false world:=arena.world
 
 # 2. robot server (system python, ROS sourced)
 bash scripts/run_robot_server.sh gazebo
@@ -79,6 +81,35 @@ python scripts/train_sac.py --env configs/env/gazebo.yaml --name sac_gazebo
 `tb3_gazebo` uses DreamerV3's `parallel` script: actor, learner, replay and the env run in separate
 processes, so gradient steps never block the control loop. The same holds for `tb3_real`.
 `docker/compose.yml` runs the three pieces as services.
+
+Use `arena.world` (real time). The sim does not wait for the client, so in `arena_fast.world` each 0.1 s step
+lasts several sim-seconds and the robot overshoots.
+
+**Without Docker or ROS (the course GPU box), with rootless podman:**
+```bash
+podman build -f docker/Dockerfile.sim -t tb3-dreamer-sim .     # once, ~20 min
+bash scripts/sim/podman_sim.sh up                               # Gazebo + robot server on port 5556
+TB3_REMOTE_HOST=127.0.0.1 TB3_REMOTE_PORT=5556 .venv/bin/python scripts/teleop_check.py --port 5556
+TB3_REMOTE_HOST=127.0.0.1 TB3_REMOTE_PORT=5556 CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/train_dreamer.py \
+  --configs tb3 tb3_gazebo --jax.prealloc False --logdir runs/{timestamp}_dreamer_gazebo
+bash scripts/sim/podman_sim.sh down                             # when done: it uses ~3 CPU cores
+```
+Measured on the GPU box (2026-11-25): 8.7 env steps/s (115 ms per step), and the learner keeps up with the
+train ratio.
+
+Seed sweeps run one container per sweep and stop it at the end (`runs/<date>_<method>_gazebo_s<seed>/`):
+```bash
+tmux new -d -s dd-sweep-dreamer "CUDA_VISIBLE_DEVICES=0 bash scripts/sim/seed_sweep.sh dreamer 30000 0 1 2"
+tmux new -d -s dd-sweep-sac "DD_SIM_NAME=dd-sim2 DD_SIM_PORT=5557 DD_SIM_DOMAIN=48 CUDA_VISIBLE_DEVICES= \
+  bash scripts/sim/seed_sweep.sh sac 50000 0 1 2"
+python scripts/plot_seed_sweep.py --dreamer "runs/*_dreamer_gazebo_s*" --sac "runs/*_sac_gazebo_s*"   # figures
+```
+SAC runs on the CPU there (`CUDA_VISIBLE_DEVICES=`): with the GPUs busy with other jobs, an action took 12 ms
+and an update 36 ms on the GPU, against 0.2 ms and 12 ms on 4 CPU threads.
+
+Result of the 2026-11-26 sweep (3 seeds each, `docs/figures/gazebo_seeds_*`): Dreamer first reaches 90 % success
+(50-episode window) after 6.6k ± 0.2k env steps, SAC after 22.3k ± 5.2k (2.9-4.2x per seed); both then stay
+at ~98.5 %.
 
 ## Real robot
 

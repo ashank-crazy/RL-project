@@ -24,6 +24,9 @@ def wrap_angle(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
+from tb3_dreamer.robot_server.scanmatch import origin_for, relative_pose  # noqa: E402  (pure math, no ROS)
+
+
 _POSE_TYPES = {
     "PoseStamped": PoseStamped,
     "PoseWithCovarianceStamped": PoseWithCovarianceStamped,
@@ -42,8 +45,14 @@ class RobotNode(Node):
         self._lock = threading.Lock()
         self._scan = None       # dict(ranges, angle_min, angle_inc, t)
         self._pose = None       # (x, y, yaw, t)
+        self._raw = None        # last pose in the raw odometry frame, for re-anchoring
         self._odom_vel = (0.0, 0.0)
         self._pose_from_topic = bool(topics.get("pose"))
+        # "session_start": poses are relative to where the robot was when the server started, so the task's
+        # start pose (0, 0, 0) is wherever you put the robot before starting a session. On the shared robot,
+        # /odom starts wherever the drivers booted and we must not reset it. "odom": raw odometry (Gazebo).
+        self._origin_mode = str(cfg.get("pose_origin", "odom"))
+        self._origin = None     # (x, y, yaw) in the raw frame
 
         self.create_subscription(LaserScan, topics["scan"], self._on_scan, qos_profile_sensor_data)
         self.create_subscription(Odometry, topics["odom"], self._on_odom, 10)
@@ -80,12 +89,22 @@ class RobotNode(Node):
         with self._lock:
             self._odom_vel = (float(msg.twist.twist.linear.x), float(msg.twist.twist.angular.z))
             if not self._pose_from_topic:
-                self._pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation), self.now())
+                self._set_pose(p.position.x, p.position.y, yaw_from_quat(p.orientation))
 
     def _on_pose(self, msg):
         p = msg.pose.pose if hasattr(msg.pose, "pose") else msg.pose
         with self._lock:
-            self._pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation), self.now())
+            self._set_pose(p.position.x, p.position.y, yaw_from_quat(p.orientation))
+
+    def _set_pose(self, x, y, yaw):
+        """Store a pose from the raw frame, relative to the session origin if configured. Caller holds the lock."""
+        self._raw = (x, y, yaw)
+        if self._origin_mode == "session_start":
+            if self._origin is None:
+                self._origin = (x, y, yaw)
+                self.get_logger().info("pose origin: raw (%.3f, %.3f, %.3f) is (0, 0, 0) for this session" % self._origin)
+            x, y, yaw = relative_pose(self._origin, (x, y, yaw))
+        self._pose = (x, y, yaw, self.now())
 
     # ----- time ---------------------------------------------------------
     def now(self):
@@ -159,9 +178,32 @@ class RobotNode(Node):
                 return False
             time.sleep(0.01)
 
+    def wait_new_scan(self, timeout):
+        """Block until a scan newer than the latest one arrives."""
+        with self._lock:
+            t_last = self._scan["t"] if self._scan is not None else float("-inf")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                if self._scan is not None and self._scan["t"] > t_last:
+                    return True
+            time.sleep(0.01)
+        return False
+
     def pose(self):
         with self._lock:
             return None if self._pose is None else self._pose[:3]
+
+    def set_pose(self, true_pose):
+        """Re-anchor (pose_origin: session_start only): move the session origin so that the current pose reads
+        `true_pose` from now on, e.g. where lidar scan matching says the robot is."""
+        with self._lock:
+            if self._origin_mode != "session_start" or getattr(self, "_raw", None) is None:
+                return False
+            self._origin = origin_for(self._raw, true_pose)
+            x, y, yaw = relative_pose(self._origin, self._raw)
+            self._pose = (x, y, yaw, self.now())
+        return True
 
     def scan(self):
         with self._lock:
@@ -176,6 +218,15 @@ class RobotNode(Node):
         angles = wrap_angle(s["angle_min"] + s["angle_inc"] * np.arange(len(r)))
         mask = np.abs(angles) <= math.radians(cone_deg) / 2
         valid = mask & np.isfinite(r) & (r >= min_range)
+        return float(r[valid].min()) if valid.any() else float("inf")
+
+    def min_range(self, min_range=0.05):
+        """Smallest valid range over the whole scan; inf if no scan yet."""
+        s = self.scan()
+        if s is None:
+            return float("inf")
+        r = s["ranges"]
+        valid = np.isfinite(r) & (r >= min_range)
         return float(r[valid].min()) if valid.any() else float("inf")
 
     def side_clearance(self, min_range=0.05):

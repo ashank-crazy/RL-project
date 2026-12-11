@@ -60,30 +60,49 @@ def train_sac(
     save_run_meta(logdir, {"env": env_cfg, "sac": sac_cfg, "total_steps": total_steps, "seed": seed})
 
     env = Monitor(TurtleBot3NavEnv(env_cfg, seed=seed), str(logdir / "monitor"), info_keywords=("success", "collision"))
-    # Evaluation shares the robot in sim/real, so evaluate on the same env between training chunks.
+    # Evaluation shares the robot in sim/real, so evaluate on the same env between training episodes.
     eval_env = env.env
 
     class EvalLogger(BaseCallback):
+        """Evaluates every `every` steps on the training env (there is one robot).
+
+        Evaluation leaves that env with a finished episode, which SB3 does not know about: stepping it
+        again raises "call reset() before step()". So the evaluation waits for a training episode to
+        end, runs before the next training step, and then restarts the training episode."""
+
         def __init__(self, every: int, episodes: int):
             super().__init__()
             self.every, self.episodes = every, episodes
+            self.next_eval = every
+            self.due = False
             self.path = logdir / "eval.csv"
             self._wrote_header = False
 
         def _on_step(self) -> bool:
-            if self.every > 0 and self.num_timesteps % self.every == 0:
-                stats = evaluate(self.model, eval_env, self.episodes)
-                stats = {"step": self.num_timesteps, **stats}
-                with open(self.path, "a", newline="") as f:
-                    writer = csv.DictWriter(f, fieldnames=list(stats))
-                    if not self._wrote_header:
-                        writer.writeheader()
-                        self._wrote_header = True
-                    writer.writerow(stats)
-                print(f"[eval] {stats}")
+            if self.every > 0 and self.num_timesteps >= self.next_eval and self.locals["dones"].any():
+                self.due = True
             return True
 
-    model = SAC("MultiInputPolicy", env, verbose=1, seed=seed, device=device, **sac_cfg["sac"])
+        def _on_rollout_start(self) -> None:
+            if not self.due:
+                return
+            self.due = False
+            self.next_eval = (self.num_timesteps // self.every + 1) * self.every
+            stats = {"step": self.num_timesteps, **evaluate(self.model, eval_env, self.episodes)}
+            # SAC reads _last_obs for its next action; give it a fresh training episode.
+            self.model._last_obs = self.training_env.reset()
+            with open(self.path, "a", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=list(stats))
+                if not self._wrote_header:
+                    writer.writeheader()
+                    self._wrote_header = True
+                writer.writerow(stats)
+            print(f"[eval] {stats}")
+
+    kwargs = dict(sac_cfg["sac"])
+    if isinstance(kwargs.get("train_freq"), list):   # YAML [1, episode] -> SB3's (1, "episode")
+        kwargs["train_freq"] = tuple(kwargs["train_freq"])
+    model = SAC("MultiInputPolicy", env, verbose=1, seed=seed, device=device, **kwargs)
     callbacks = [
         CheckpointCallback(save_freq=int(sac_cfg.get("checkpoint_every", 20000)), save_path=str(logdir / "ckpt"), name_prefix="sac"),
         EvalLogger(int(sac_cfg.get("eval_every", 0)), int(sac_cfg.get("eval_episodes", 5))),

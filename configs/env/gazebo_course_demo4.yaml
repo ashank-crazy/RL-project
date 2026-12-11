@@ -1,0 +1,13 @@
+# Rehearsal in Gazebo of the 4-goal live demo (configs/env/real_course_demo4.yaml: goals 1, 2, 4 and 5).
+# Run the sim with drive-back resets, as on the robot:
+#   DD_SIM_SERVER_CONFIG=configs/robot_server/real.yaml DD_SIM_OBSTACLES=configs/env/gazebo_course.yaml \
+#     bash scripts/sim/podman_sim.sh up
+base: configs/env/gazebo_course_demo.yaml
+
+task:
+  goal:
+    sequence:
+      - [0.00, -0.75]
+      - [0.80, -0.60]
+      - [-0.60, -0.60]
+      - [1.10, 0.00]

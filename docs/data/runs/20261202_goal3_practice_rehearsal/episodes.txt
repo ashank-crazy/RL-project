@@ -1,0 +1,24 @@
+ep  1  goal (-0.75, +0.60)  demo goal 3  collision / out of bounds  217 steps
+      end near (-0.40, +0.40), heading +108 deg, 0.41 m from the goal; nearest return 0.33 m at -50 deg -> at (-0.20, +0.62): a box
+ep  2  goal (-0.63, +0.63)  demo goal 3  collision / out of bounds  274 steps
+      end near (-0.42, +0.20), heading +86 deg, 0.48 m from the goal; nearest return 0.34 m at -20 deg -> at (-0.29, +0.45): a box
+ep  3  goal (-0.04, -0.72)  demo goal 1  reached                    163 steps
+ep  4  goal (-0.66, +0.68)  demo goal 3  collision / out of bounds   63 steps
+      end near (-0.23, +0.15), heading +140 deg, 0.69 m from the goal; nearest return 0.34 m at -70 deg -> at (-0.07, +0.43): a box
+ep  5  goal (-0.62, +0.66)  demo goal 3  timed out                  400 steps
+      end near (-0.09, +0.20), heading +114 deg, 0.70 m from the goal; nearest return 0.50 m at -10 deg -> at (-0.19, +0.62): a box
+ep  6  goal (+1.20, +0.03)  demo goal 5  timed out                  400 steps
+      end near (+0.40, -1.03), heading -288 deg, 1.33 m from the goal; nearest return 0.69 m at -20 deg -> at (+0.80, -0.55): NOT a box (person / object?); robot out of bounds
+ep  7  goal (+1.14, -0.08)  demo goal 5  timed out                  400 steps
+      end near (+1.40, -1.20), heading -705 deg, 1.15 m from the goal; nearest return 0.51 m at +90 deg -> at (+1.21, -0.73): NOT a box (person / object?); robot out of bounds
+ep  8  goal (-0.58, +0.68)  demo goal 3  collision / out of bounds  105 steps
+      end near (+0.12, +0.18), heading -54 deg, 0.85 m from the goal; nearest return 0.35 m at +140 deg -> at (+0.11, +0.58): a box
+ep  9  goal (-0.78, +0.65)  demo goal 3  collision / out of bounds  109 steps
+      end near (+0.03, +0.14), heading -31 deg, 0.95 m from the goal; nearest return 0.35 m at +120 deg -> at (-0.02, +0.52): a box
+ep 10  goal (-0.05, -0.75)  demo goal 1  collision / out of bounds  193 steps
+      end near (-0.24, -0.96), heading +300 deg, 0.28 m from the goal; nearest return 1.00 m at -70 deg -> at (-0.92, -1.66): NOT a box (person / object?)
+ep 11  goal (+0.69, -0.69)  demo goal 2  reached                    231 steps
+ep 12  goal (-0.62, +0.65)  demo goal 3  collision / out of bounds  303 steps
+      end near (-1.16, +0.29), heading +826 deg, 0.65 m from the goal; nearest return 0.34 m at -120 deg -> at (-0.80, +0.14): NOT a box (person / object?)
+ep 13  goal (-0.73, +0.63)  demo goal 3  timed out                  400 steps
+      end near (-0.93, +0.14), heading +411 deg, 0.53 m from the goal; nearest return 0.45 m at -40 deg -> at (-0.53, +0.17): NOT a box (person / object?)

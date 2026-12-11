@@ -4,7 +4,9 @@
 # Run with GPU:
 #   docker run --rm -it --gpus all -v $PWD/runs:/work/runs tb3-dreamer-sim
 # Inside: see README "Gazebo (Docker)" for the three commands (sim, robot server, trainer).
-FROM osrf/ros:humble-desktop-full
+# Rootless podman works too (the course GPU box has no Docker): `podman build -f docker/Dockerfile.sim ...`.
+# The base image is fully qualified because podman does not resolve short names there.
+FROM docker.io/osrf/ros:humble-desktop-full
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TURTLEBOT3_MODEL=waffle_pi \

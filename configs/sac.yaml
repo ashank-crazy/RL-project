@@ -12,8 +12,11 @@ sac:
   batch_size: 256
   tau: 0.005
   gamma: 0.99
-  train_freq: 1
-  gradient_steps: 1
+  # Update between episodes, while the robot stands at the start: one gradient step per env step collected.
+  # With per-step updates (train_freq 1) the robot keeps driving while SAC trains, so on the loaded GPU box each
+  # 0.1 s step stretched to 160-200 ms (Dreamer's separate actor stayed at 115 ms). On a real robot the same.
+  train_freq: [1, episode]
+  gradient_steps: -1
   ent_coef: auto
   policy_kwargs:
     net_arch: [256, 256]

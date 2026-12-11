@@ -16,21 +16,27 @@ control:
 obs:
   lidar_bins: 36
   lidar_max_range: 3.5
-  lidar_min_range: 0.12
+  lidar_min_range: 0.22  # ignore closer returns. The LDS-02 is unreliable under ~0.16 m, and the lab robot shows a
+                         # flickering return at its own right edge (-82..-85 deg, 0.15-0.20 m, ~1 scan in 10, even
+                         # with nothing there; 2026-11-27) that would end episodes as random "collisions". Anything
+                         # this close touches the robot; real obstacles end the episode at collision_dist 0.35 first.
   goal_dist_norm: 4.0
 
 task:
-  goal_radius: 0.30
-  collision_dist: 0.20
+  goal_radius: 0.20      # was 0.30; with goals only 0.35 m out, an episode could succeed after 5 cm
+  collision_dist: 0.35   # > safety.stop_dist > server stop_dist (0.30), as in sim: getting close ends the episode
+                         # before a stop layer blocks the action
   max_steps: 300
+  bounds: [-0.7, 0.7, -0.7, 0.7]   # m around the start; leaving it ends the episode (no arena walls yet).
+                                   # Widen with goal.box once the 4 m arena is set up.
   start:
-    pose: [0.0, 0.0, 0.0]  # the odom origin: where the robot is powered on
+    pose: [0.0, 0.0, 0.0]  # where the robot was when the robot server started (pose_origin: session_start)
     box: null              # real robot always resets to `pose`
     random_yaw: false
   goal:
     fixed: null
-    box: [-1.2, 1.2, -1.2, 1.2]
-    min_dist: 0.8
+    box: [-0.5, 0.5, -0.5, 0.5]    # small test area (~1.5 m x 1.5 m clear); was +-1.2 m
+    min_dist: 0.45                 # at least 0.25 m to drive before goal_radius
   reward:
     progress: 5.0
     dist: 0.0
@@ -40,6 +46,6 @@ task:
     heading: 0.0
 
 safety:
-  stop_dist: 0.20
+  stop_dist: 0.32        # client-side stop, just outside the server's 0.30
   front_cone_deg: 70
   stale_s: 0.5

@@ -39,6 +39,21 @@ tb3_real:
   script: parallel
   run.actor_batch: 1
   run.train_ratio: 1024    # real steps are expensive, squeeze more learning out of each
+  run.save_every: 120      # checkpoint every 2 min: a session can end with the battery; resume with the same --logdir
+
+tb3_gazebo_course:       # obstacle course (configs/env/course_layout.yaml) in Gazebo
+  task: tb3_gazebo
+  env.tb3.config: configs/env/gazebo_course.yaml
+  script: parallel
+  run.actor_batch: 1
+
+tb3_real_course:         # the same course on the lab robot
+  task: tb3_real
+  env.tb3.config: configs/env/real_course.yaml
+  script: parallel
+  run.actor_batch: 1
+  run.train_ratio: 1024
+  run.save_every: 120
 
 cpu:
   jax.platform: cpu

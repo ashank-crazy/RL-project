@@ -7,6 +7,7 @@ mode: real
 host: 0.0.0.0
 port: 5555
 use_sim_time: false
+pose_origin: session_start   # (0, 0, 0) = where the robot is when the server starts; never reset the shared /odom
 control_dt: 0.1
 cmd_publish_hz: 20
 cmd_timeout: 0.5
@@ -24,18 +25,55 @@ topics:
 limits:                # hard cap on every command, auto-reset included
   v_max: 0.10          # first real runs; raise only after the wheels-up and floor safety tests
   w_max: 0.5
-  stop_dist: 0.15
+  stop_dist: 0.30      # m from the lidar, which sits ~0.13 m behind the front edge; the LDS-02 is blind below ~0.16 m.
+                       # Floor test 2026-11-25 at 0.05 m/s: stopped at 0.29-0.32 m.
   front_cone_deg: 70
 
+stall:                   # stop the session when the robot stops responding (tb3_dreamer/robot_server/stall.py):
+  stall_s: 2.0           # for this long in a row: observations stale, or a command of at least
+  min_cmd_v: 0.03        #   min_cmd_v m/s or min_cmd_w rad/s with odometry under moving_v / moving_w.
+  min_cmd_w: 0.2         # 2026-11-27: the motor driver lost the motors and restarted with torque off, and the
+  moving_v: 0.01         # trainer kept stepping a robot that could not move. Restart the session after it fires.
+  moving_w: 0.05
+
+battery:                 # read by the Pi-side watchdog (tb3_dreamer/robot_server/watchdog.py)
+  topic: /battery_state
+  min_voltage: 11.3      # 3S LiPo. Was 11.0; the motor driver crashed under load at 11.2 V (2026-11-27)
+                         # and 11.06-11.10 V (2026-12-06), so stop before that
+  below_for_s: 10.0      # the voltage sags while accelerating, so it must stay low this long
+  absent_below: 5.0      # on wired power (no battery) the OpenCR reads ~0 V: ignored
+
 real:
+  reanchor:              # lidar scan matching against the start pose (tb3_dreamer/robot_server/scanmatch.py)
+    enabled: true        # 2026-11-27: after ~25 min of drive-back resets, odometry drift moved the training area
+                         # toward real objects. When the session starts, the scans at the start pose become the
+                         # reference; after each drive-back the scan is matched against it and, if odometry is off
+                         # by more than min_correction, the pose is corrected and the robot drives home again.
+                         # Start every session with the robot on its start mark, nothing moving nearby.
+    reference_scans: 3
+    lidar_x: -0.064      # lidar position ahead of the robot centre, m (TurtleBot3 Waffle Pi: 6.4 cm behind)
+    min_range: 0.25
+    max_range: 6.0
+    min_points: 40
+    min_inlier_frac: 0.5 # of the scan's points within 0.1 m of the reference after the fit
+    max_residual: 0.05   # m, mean distance of those points
+    max_correction_m: 0.6
+    max_correction_deg: 30
+    min_correction_m: 0.02
+    min_correction_deg: 1.5
   auto_reset:
     mode: auto           # auto | manual | none
     v_cruise: 0.12
     w_turn: 0.8
     k_heading: 1.5
-    pos_tol: 0.10        # m
-    yaw_tol: 0.15        # rad
-    timeout_s: 45.0
+    pos_tol: 0.03        # m; 0.10 landed ~9 cm / ~6 deg off on the hard floor (2026-11-25). 0.06 broke the course
+                         # (2026-11-28, Gazebo): the start is 0.45 m from both boxes and the lidar 6.4 cm behind the
+                         # centre, so turning on the spot clears box 1 by only 3.6 cm; stopping 4 cm towards it made
+                         # every episode a lidar "collision" within ~40 steps, and later resets didn't move it
+                         # because it was within tolerance. Watch for slow or circling resets on the robot.
+    yaw_tol: 0.08        # rad (~4.6 deg); not yet tested on the robot, watch for slow or circling resets
+    via_tol: 0.10        # m; how close to pass the waypoints the trainer sends for the way back round obstacles
+    timeout_s: 75.0      # per reset, and again for the re-anchor drive; was 45, too short from behind box 1
     backup_dist: 0.30    # back up first if something is closer than this in front
     backup_s: 1.5
     backup_v: 0.08
